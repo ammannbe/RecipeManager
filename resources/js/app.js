@@ -219,9 +219,15 @@ function storedUnitMode() {
     }
 }
 
-Alpine.data('recipeServings', ({ initial, modes = ['original'], systems = {} }) => ({
+// batch: whole units (Blech, Springform …), scaled in whole units only. units: [singular, plural] of the
+// serving unit, perUnit: portions one batch unit feeds, portions: [singular, plural] of «Portion».
+Alpine.data('recipeServings', ({ initial, batch = false, units = null, perUnit = null, portions = null, modes = ['original'], systems = {} }) => ({
     baseServings: initial,
     servings: initial,
+    batch,
+    units,
+    perUnit,
+    portions,
     changed: false,
     // 'original', 'metric' (g/kg or ml/dl/l), 'volume' (ml/dl/l) or a cup mode ('cups', 'cups_us'),
     // chosen in the select and remembered in the browser. Only modes that change something are offered.
@@ -256,8 +262,11 @@ Alpine.data('recipeServings', ({ initial, modes = ['original'], systems = {} }) 
             return;
         }
 
-        this.servings = Math.round((this.servings + 1) * 100) / 100;
-        this.changed = true;
+        // Batch recipes step to the next whole unit (never 1.5 trays).
+        this.servings = this.batch
+            ? Math.floor(this.servings) + 1
+            : Math.round((this.servings + 1) * 100) / 100;
+        this.changed = this.servings !== this.baseServings;
     },
 
     decrease() {
@@ -265,12 +274,32 @@ Alpine.data('recipeServings', ({ initial, modes = ['original'], systems = {} }) 
             return;
         }
 
-        this.servings = Math.round((this.servings - 1) * 100) / 100;
-        this.changed = true;
+        this.servings = this.batch
+            ? Math.max(1, Math.ceil(this.servings) - 1)
+            : Math.round((this.servings - 1) * 100) / 100;
+        this.changed = this.servings !== this.baseServings;
     },
 
     formatServings() {
         return this.formatNumber(this.servings);
+    },
+
+    // «4 Portionen», «1 Blech», «2 Bleche».
+    servingsLabel() {
+        const unit = this.units ? this.units[this.servings === 1 ? 0 : 1] : '';
+
+        return [this.formatServings(), unit].filter(Boolean).join(' ');
+    },
+
+    // «≈ 12 Portionen» for batch recipes with portions per unit.
+    portionsHint() {
+        if (! this.perUnit || ! this.portions) {
+            return '';
+        }
+
+        const total = this.servings * this.perUnit;
+
+        return '≈ ' + this.formatNumber(total) + ' ' + this.portions[total === 1 ? 0 : 1];
     },
 
     formatNumber(value) {
