@@ -486,5 +486,15 @@
     "You will no longer get news by e-mail from :app, also no maintenance notices.": "You will no longer get news by e-mail from :app, also no maintenance notices.",
     "You can turn them on again in your profile.": "You can turn them on again in your profile.",
     "Unsubscribe :email from news by e-mail (including maintenance notices)?": "Unsubscribe :email from news by e-mail (including maintenance notices)?",
-    "No e-mails": "No e-mails"
+    "No e-mails": "No e-mails",
+    ":count servings": ":count servings",
+    ":minutes min": ":minutes min",
+    ":hours h": ":hours h",
+    ":hours h :minutes min": ":hours h :minutes min",
+    "Share recipe": "Share recipe",
+    "Copy link": "Copy link",
+    "Copy link to recipe": "Copy link to recipe",
+    "Link copied": "Link copied",
+    "The link could not be copied. Copy it from here:": "The link could not be copied. Copy it from here:",
+    "Private recipe: the link only works for signed-in people with access.": "Private recipe: the link only works for signed-in people with access."
 }

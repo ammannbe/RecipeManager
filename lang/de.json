@@ -486,5 +486,15 @@
     "You will no longer get news by e-mail from :app, also no maintenance notices.": "Du erhältst keine Neuigkeiten von :app mehr per E-Mail, auch keine Wartungshinweise.",
     "You can turn them on again in your profile.": "Du kannst sie in deinem Profil wieder einschalten.",
     "Unsubscribe :email from news by e-mail (including maintenance notices)?": ":email von Neuigkeiten per E-Mail abmelden (auch Wartungshinweise)?",
-    "No e-mails": "Keine E-Mails"
+    "No e-mails": "Keine E-Mails",
+    ":count servings": ":count Portionen",
+    ":minutes min": ":minutes Min.",
+    ":hours h": ":hours Std.",
+    ":hours h :minutes min": ":hours Std. :minutes Min.",
+    "Share recipe": "Rezept teilen",
+    "Copy link": "Link kopieren",
+    "Copy link to recipe": "Link zum Rezept kopieren",
+    "Link copied": "Link kopiert",
+    "The link could not be copied. Copy it from here:": "Der Link konnte nicht kopiert werden. Kopiere ihn hier:",
+    "Private recipe: the link only works for signed-in people with access.": "Privates Rezept: Der Link funktioniert nur für angemeldete Personen mit Zugriff."
 }
