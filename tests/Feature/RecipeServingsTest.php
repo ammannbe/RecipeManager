@@ -1,0 +1,339 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\ServingsKind;
+use App\Filament\Resources\Recipes\Pages\EditRecipe;
+use App\Filament\Resources\Recipes\Pages\ListRecipes;
+use App\Models\Food;
+use App\Models\Ingredient;
+use App\Models\Recipe;
+use App\Models\User;
+use App\Services\Servings;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\PendingCommand;
+use Laravel\Passport\Passport;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class RecipeServingsTest extends TestCase
+{
+    /**
+     * @param  array<string, mixed>  $parameters
+     */
+    private function command(string $command, array $parameters = []): PendingCommand
+    {
+        $pending = $this->artisan($command, $parameters);
+        $this->assertInstanceOf(PendingCommand::class, $pending);
+
+        return $pending;
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function recipe(array $attributes = []): Recipe
+    {
+        return Recipe::factory()->create([
+            'is_public' => true,
+            'cookbook_id' => null,
+            'servings' => 4,
+            'serving_type' => null,
+            ...$attributes,
+        ]);
+    }
+
+    public function test_batch_units_are_recognized_and_stueck_counts_as_portions(): void
+    {
+        foreach (['Blech', 'Blech (18 x 27cm)', 'Backblech', 'Springform', 'Cakeform', 'Form', 'Gugelhopf', 'Laib', 'Kuchen', 'Zopf', 'Brote'] as $type) {
+            $this->assertTrue(Servings::isBatchType($type), $type);
+        }
+
+        foreach (['Stück', 'stk.', 'Portionen', 'Personen', 'Gläser (à 250g)', 'Brötchen', 'Säckli à 20 Stk.', null] as $type) {
+            $this->assertFalse(Servings::isBatchType($type), (string) $type);
+        }
+    }
+
+    public function test_recipes_count_portions_by_default_and_batch_types_imply_batch(): void
+    {
+        $this->assertSame(ServingsKind::Portions, $this->recipe(['serving_type' => 'Stück'])->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Portions, (new Recipe)->servings_kind);
+        $this->assertSame(ServingsKind::Batch, Servings::kindForType('Springform'));
+        $this->assertNull(Servings::kindForType('Stück'));
+    }
+
+    public function test_half_portions_are_stored(): void
+    {
+        $this->assertSame(1.5, $this->recipe(['servings' => 1.5])->fresh()->servings);
+    }
+
+    public function test_the_flag_command_marks_batch_types_once_without_touching_updated_at(): void
+    {
+        $tray = $this->recipe(['serving_type' => 'Blech']);
+        $pieces = $this->recipe(['serving_type' => 'Stück']);
+        DB::table('recipes')->update(['servings_kind' => 'portions', 'updated_at' => '2020-01-01 00:00:00']);
+
+        $this->command('recipes:flag-batch-servings', ['--dry-run' => true])->expectsOutputToContain('Would mark 1 recipe(s)')->assertSuccessful();
+        $this->assertSame(ServingsKind::Portions, $tray->fresh()->servings_kind);
+
+        $this->command('recipes:flag-batch-servings')->expectsOutputToContain('Marked 1 recipe(s)')->assertSuccessful();
+        $this->command('recipes:flag-batch-servings')->expectsOutputToContain('Marked 0 recipe(s)')->assertSuccessful();
+
+        $this->assertSame(ServingsKind::Batch, $tray->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Portions, $pieces->fresh()->servings_kind);
+        $this->assertSame('2020-01-01 00:00:00', $tray->fresh()->updated_at?->format('Y-m-d H:i:s'));
+    }
+
+    public function test_the_review_scope_and_the_audit_reasons_agree(): void
+    {
+        $ok = $this->recipe(['servings' => 4, 'serving_type' => 'Portionen']);
+        $tray = $this->recipe(['servings' => 1, 'serving_type' => 'Blech', 'servings_kind' => ServingsKind::Batch, 'portions_per_batch' => 12]);
+        $one = $this->recipe(['servings' => 1]);
+        $missing = $this->recipe(['servings' => null]);
+        $hundred = $this->recipe(['servings' => 100, 'serving_type' => 'Stück']);
+        $mismatch = $this->recipe(['servings' => 2, 'serving_type' => 'Springform', 'servings_kind' => ServingsKind::Portions]);
+        $batchWithoutUnit = $this->recipe(['servings' => 1, 'serving_type' => 'Portionen', 'servings_kind' => ServingsKind::Batch]);
+
+        $flagged = Recipe::query()->needsServingsReview()->pluck('id')->sort()->values()->all();
+
+        $this->assertSame([$one->id, $missing->id, $hundred->id, $mismatch->id, $batchWithoutUnit->id], $flagged);
+        $this->assertSame([], Servings::reasons($ok));
+        $this->assertSame([], Servings::reasons($tray));
+        $this->assertSame(['servings_one'], Servings::reasons($one));
+        $this->assertSame(['servings_missing'], Servings::reasons($missing));
+        $this->assertSame(['servings_large'], Servings::reasons($hundred));
+        $this->assertSame(['batch_type_as_portions'], Servings::reasons($mismatch));
+        $this->assertSame(['batch_without_unit', 'batch_without_portions'], Servings::reasons($batchWithoutUnit));
+    }
+
+    public function test_the_filament_form_saves_kind_and_portions_per_unit_and_validates_servings(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $recipe = $this->recipe(['servings' => 4, 'serving_type' => null]);
+
+        Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
+            ->assertFormFieldHidden('portions_per_batch')
+            ->fillForm(['servings' => 0])
+            ->call('save')
+            ->assertHasFormErrors(['servings']);
+
+        Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
+            ->fillForm(['servings' => 1, 'serving_type' => 'Blech'])
+            ->assertFormSet(['servings_kind' => ServingsKind::Batch->value])
+            ->assertFormFieldVisible('portions_per_batch')
+            ->fillForm(['portions_per_batch' => 12])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $recipe->refresh();
+        $this->assertSame(ServingsKind::Batch, $recipe->servings_kind);
+        $this->assertSame(12.0, $recipe->portions_per_batch);
+        $this->assertSame('Blech', $recipe->serving_type);
+    }
+
+    public function test_the_check_servings_filter_lists_suspicious_recipes(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $ok = $this->recipe(['servings' => 4]);
+        $one = $this->recipe(['servings' => 1]);
+
+        Livewire::test(ListRecipes::class)
+            ->filterTable('check_servings')
+            ->assertCanSeeTableRecords([$one])
+            ->assertCanNotSeeTableRecords([$ok]);
+    }
+
+    public function test_the_api_adds_the_servings_fields_and_keeps_the_scaling(): void
+    {
+        Passport::actingAs(User::factory()->create());
+        $food = Food::factory()->create(['name' => 'Mehl']);
+        $tray = $this->recipe(['name' => 'Brownies', 'servings' => 1, 'serving_type' => 'Blech', 'servings_kind' => ServingsKind::Batch, 'portions_per_batch' => 12]);
+        Ingredient::factory()->create(['recipe_id' => $tray->id, 'ingredient_group_id' => null, 'ingredient_id' => null, 'food_id' => $food->id, 'amount' => 200, 'amount_max' => null, 'unit_id' => null]);
+        $soup = $this->recipe(['name' => 'Suppe', 'servings' => 4, 'serving_type' => null]);
+
+        $this->getJson('/api/recipes/'.$tray->id.'?servings=2')
+            ->assertOk()
+            ->assertJsonPath('data.servings', 2)
+            ->assertJsonPath('data.original_servings', 1)
+            ->assertJsonPath('data.serving_type', 'Blech')
+            ->assertJsonPath('data.servings_unit', 'Blech')
+            ->assertJsonPath('data.servings_kind', 'batch')
+            ->assertJsonPath('data.portions_per_batch', 12)
+            ->assertJsonPath('data.ingredients.0.amount', 400);
+
+        $this->getJson('/api/recipes/'.$soup->id)
+            ->assertOk()
+            ->assertJsonPath('data.servings_unit', null)
+            ->assertJsonPath('data.servings_kind', 'portions')
+            ->assertJsonPath('data.portions_per_batch', null);
+
+        $this->postJson('/api/recipes/search', ['food_ids' => [$food->id]])
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $tray->id)
+            ->assertJsonPath('data.0.servings', 1)
+            ->assertJsonPath('data.0.servings_unit', 'Blech')
+            ->assertJsonPath('data.0.servings_kind', 'batch')
+            ->assertJsonPath('data.0.portions_per_batch', 12);
+    }
+
+    public function test_the_recipe_page_names_the_unit_and_steps_batches_in_whole_units(): void
+    {
+        app()->setLocale('de');
+        $tray = $this->recipe(['servings' => 1, 'serving_type' => 'Blech', 'servings_kind' => ServingsKind::Batch, 'portions_per_batch' => 12]);
+        $soup = $this->recipe(['servings' => 4, 'serving_type' => null]);
+
+        $this->withHeader('Accept-Language', 'de-CH')->get(route('recipes.show', $tray))
+            ->assertOk()
+            ->assertSee('1 Blech')
+            ->assertSee('batch: true', false)
+            ->assertSee('perUnit: 12', false)
+            ->assertSee('Bleche', false);
+
+        $this->withHeader('Accept-Language', 'de-CH')->get(route('recipes.show', $soup))
+            ->assertOk()
+            ->assertSee('4 Portionen')
+            ->assertSee('batch: false', false);
+    }
+
+    public function test_unit_labels(): void
+    {
+        $this->assertSame('Bleche', Servings::unitLabel('Blech', ServingsKind::Batch, 2));
+        $this->assertSame('Blech', Servings::unitLabel('blech', ServingsKind::Batch, 1));
+        $this->assertSame('Stück', Servings::unitLabel('Stück', ServingsKind::Portions, 3));
+        $this->assertSame('Blech (18 x 27cm)', Servings::unitLabel('Blech (18 x 27cm)', ServingsKind::Batch, 2));
+        $this->assertSame('servings', Servings::unitLabel(null, ServingsKind::Portions, 4));
+    }
+
+    public function test_the_audit_command_lists_reasons_and_exports_json_and_csv(): void
+    {
+        $one = $this->recipe(['name' => 'Eins', 'servings' => 1]);
+        $this->recipe(['name' => 'Gut', 'servings' => 4]);
+        $trashed = $this->recipe(['name' => 'Weg', 'servings' => 1]);
+        $trashed->delete();
+
+        $this->command('recipes:audit-servings')
+            ->expectsOutputToContain('1 recipe(s) with suspicious servings.')
+            ->assertSuccessful();
+
+        $json = sys_get_temp_dir().'/servings-audit-'.uniqid().'.json';
+        $this->command('recipes:audit-servings', ['--format' => 'json', '--output' => $json])->assertSuccessful();
+        $rows = json_decode((string) file_get_contents($json), true);
+        $this->assertSame([[
+            'id' => $one->id, 'name' => 'Eins', 'url' => route('recipes.show', $one), 'servings' => 1, 'serving_type' => null,
+            'servings_kind' => 'portions', 'portions_per_batch' => null, 'reasons' => ['servings_one'],
+        ]], $rows);
+
+        $csv = sys_get_temp_dir().'/servings-audit-'.uniqid().'.csv';
+        $this->command('recipes:audit-servings', ['--format' => 'csv', '--output' => $csv, '--reason' => ['servings_one']])->assertSuccessful();
+        $lines = file($csv, FILE_IGNORE_NEW_LINES);
+        $this->assertIsArray($lines);
+        $this->assertSame('id,name,url,servings,serving_type,servings_kind,portions_per_batch,reasons', $lines[0]);
+        $this->assertStringEndsWith(',servings_one', $lines[1]);
+
+        $this->command('recipes:audit-servings', ['--reason' => ['nope']])->assertFailed();
+
+        unlink($json);
+        unlink($csv);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $proposals
+     */
+    private function proposalsFile(array $proposals): string
+    {
+        $file = sys_get_temp_dir().'/servings-proposals-'.uniqid().'.json';
+        file_put_contents($file, json_encode($proposals));
+        $this->beforeApplicationDestroyed(fn () => @unlink($file));
+
+        return $file;
+    }
+
+    public function test_apply_checks_the_before_values_logs_changes_and_reverts(): void
+    {
+        Carbon::setTestNow('2026-12-10 10:00:00');
+        $brownies = $this->recipe(['name' => 'Brownies', 'servings' => 4, 'serving_type' => null]);
+        $soup = $this->recipe(['name' => 'Suppe', 'servings' => 1]);
+        $changed = $this->recipe(['name' => 'Geändert', 'servings' => 6]);
+        $trashed = $this->recipe(['name' => 'Papierkorb', 'servings' => 1]);
+        $trashed->delete();
+        $other = $this->recipe(['name' => 'Unbeteiligt', 'servings' => 1]);
+        $ingredient = Ingredient::factory()->create(['recipe_id' => $brownies->id, 'ingredient_group_id' => null, 'ingredient_id' => null]);
+        $ingredientUpdatedAt = $ingredient->fresh()->updated_at?->toDateTimeString();
+
+        $file = $this->proposalsFile([
+            ['id' => $brownies->id, 'servings_before' => 4, 'servings_after' => 1, 'kind_after' => 'batch', 'type_after' => 'Blech', 'portions_per_batch_after' => 12, 'reason' => 'One tray of brownies'],
+            ['id' => $soup->id, 'servings_before' => 1, 'servings_after' => 4, 'type_after' => 'Portionen', 'reason' => 'Soup for 4'],
+            ['id' => $changed->id, 'servings_before' => 1, 'servings_after' => 4, 'reason' => 'Changed meanwhile'],
+            ['id' => $trashed->id, 'servings_before' => 1, 'servings_after' => 4, 'reason' => 'Trashed'],
+            ['id' => 999999, 'servings_before' => 1, 'servings_after' => 4, 'reason' => 'Gone'],
+            ['id' => $soup->id, 'servings_before' => 1, 'servings_after' => 2, 'reason' => 'Duplicate'],
+            ['id' => 'x', 'servings_after' => 2],
+            ['id' => $other->id, 'servings_before' => 1, 'servings_after' => 0, 'reason' => 'Invalid'],
+        ]);
+
+        $this->command('recipes:apply-servings', ['file' => $file, '--dry-run' => true])
+            ->expectsOutputToContain('8 proposal(s): 2 would apply')
+            ->expectsOutputToContain('skipped: changed since proposal (servings is 6, expected 1)')
+            ->assertSuccessful();
+        $this->assertSame(4.0, $brownies->fresh()->servings);
+        $this->assertSame(0, DB::table('recipe_servings_changes')->count());
+
+        Carbon::setTestNow('2026-12-10 11:00:00');
+        $this->command('recipes:apply-servings', ['file' => $file])
+            ->expectsOutputToContain('8 proposal(s): 2 applied')
+            ->expectsOutputToContain('Revert with: php artisan recipes:apply-servings --revert=')
+            ->assertSuccessful();
+
+        $brownies->refresh();
+        $this->assertSame(1.0, $brownies->servings);
+        $this->assertSame(ServingsKind::Batch, $brownies->servings_kind);
+        $this->assertSame('Blech', $brownies->serving_type);
+        $this->assertSame(12.0, $brownies->portions_per_batch);
+        $this->assertSame(4.0, $soup->fresh()->servings);
+        $this->assertSame('Portionen', $soup->fresh()->serving_type);
+        $this->assertSame(6.0, $changed->fresh()->servings);
+        $this->assertSame(1.0, Recipe::withTrashed()->find($trashed->id)?->servings);
+        $this->assertSame(1.0, $other->fresh()->servings);
+
+        // Only the changed recipes; no ingredient rows, no unrelated recipes.
+        $this->assertSame('2026-12-10 10:00:00', $other->fresh()->updated_at?->toDateTimeString());
+        $this->assertSame('2026-12-10 10:00:00', $changed->fresh()->updated_at?->toDateTimeString());
+        $this->assertSame($ingredientUpdatedAt, $ingredient->fresh()->updated_at?->toDateTimeString());
+
+        $log = DB::table('recipe_servings_changes')->where('recipe_id', $brownies->id)->first();
+        $this->assertNotNull($log);
+        $this->assertSame(['servings' => 4, 'servings_kind' => 'portions', 'serving_type' => null, 'portions_per_batch' => null], json_decode($log->before, true));
+        $this->assertSame(['servings' => 1, 'servings_kind' => 'batch', 'serving_type' => 'Blech', 'portions_per_batch' => 12], json_decode($log->after, true));
+        $this->assertSame('One tray of brownies', $log->reason);
+        $this->assertSame(2, DB::table('recipe_servings_changes')->where('batch', $log->batch)->count());
+
+        // Applying the same file again changes nothing: the before values no longer match.
+        $this->command('recipes:apply-servings', ['file' => $file])->expectsOutputToContain('0 applied')->assertSuccessful();
+
+        // Revert: the soup was edited by hand meanwhile and stays.
+        $soup->update(['servings' => 5]);
+        $this->command('recipes:apply-servings', ['--revert' => $log->batch])
+            ->expectsOutputToContain('1 reverted')
+            ->expectsOutputToContain('skipped: changed since apply')
+            ->assertSuccessful();
+
+        $brownies->refresh();
+        $this->assertSame(4.0, $brownies->servings);
+        $this->assertSame(ServingsKind::Portions, $brownies->servings_kind);
+        $this->assertNull($brownies->serving_type);
+        $this->assertNull($brownies->portions_per_batch);
+        $this->assertSame(5.0, $soup->fresh()->servings);
+        $this->assertNotNull(DB::table('recipe_servings_changes')->where('recipe_id', $brownies->id)->value('reverted_at'));
+    }
+
+    public function test_apply_refuses_a_missing_or_broken_file(): void
+    {
+        $this->command('recipes:apply-servings', ['file' => '/nonexistent.json'])->assertFailed();
+
+        $file = sys_get_temp_dir().'/servings-proposals-'.uniqid().'.json';
+        file_put_contents($file, '{"id": 1}');
+        $this->command('recipes:apply-servings', ['file' => $file])->assertFailed();
+        unlink($file);
+    }
+}
