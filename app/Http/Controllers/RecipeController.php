@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Complexity;
-use App\Http\Middleware\SetLocale;
+use App\Enums\ServingsKind;
 use App\Models\Category;
 use App\Models\Cookbook;
 use App\Models\Food;
@@ -11,12 +11,12 @@ use App\Models\Recipe;
 use App\Models\Tag;
 use App\Services\Document;
 use App\Services\Season;
+use App\Services\Servings;
 use App\Services\UnitConverter;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Number;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class RecipeController extends Controller
@@ -225,6 +225,7 @@ class RecipeController extends Controller
         $cupSystems = $converter->cupSystems();
         $shareText = $this->shareText($recipe);
         $published = $recipe->isPublished();
+        $kind = $recipe->servings_kind ?? ServingsKind::Portions;
 
         return view('recipes.show', [
             'recipe' => $recipe,
@@ -239,6 +240,17 @@ class RecipeController extends Controller
             // The mode choice only when a mode changes something (alternatives are in ingredients too).
             'unitModes' => $converter->pageModes($recipe->ingredients, $cupSystems),
             'cupSystems' => $cupSystems,
+            'servings' => [
+                'initial' => $recipe->servings,
+                'batch' => $recipe->isBatch(),
+                // Singular and plural of the unit (serving type or «Portion(en)» / «Rezeptmenge(n)»).
+                'units' => [
+                    Servings::unitLabel($recipe->serving_type, $kind, 1),
+                    Servings::unitLabel($recipe->serving_type, $kind, 2),
+                ],
+                'perUnit' => $recipe->isBatch() ? $recipe->portions_per_batch : null,
+                'portions' => [trans_choice('serving|servings', 1), trans_choice('serving|servings', 2)],
+            ],
         ]);
     }
 
@@ -290,12 +302,10 @@ class RecipeController extends Controller
     {
         $parts = [];
 
-        if ($recipe->servings) {
-            $servings = Number::format($recipe->servings, maxPrecision: 2, locale: SetLocale::numberLocale());
+        $servings = Servings::label($recipe);
 
-            $parts[] = $recipe->serving_type
-                ? $servings.' '.$recipe->serving_type
-                : __(':count servings', ['count' => $servings]);
+        if ($servings !== null) {
+            $parts[] = $servings;
         }
 
         if ($recipe->preparation_time) {

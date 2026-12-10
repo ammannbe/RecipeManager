@@ -2,6 +2,7 @@
 
 namespace App\Services\Api;
 
+use App\Enums\ServingsKind;
 use App\Models\Ingredient;
 use App\Models\IngredientGroup;
 use App\Models\Recipe;
@@ -30,6 +31,7 @@ class RecipePresenter
             'url' => route('recipes.show', $recipe),
             'servings' => $this->number($recipe->servings),
             'serving_type' => $recipe->serving_type,
+            ...$this->servingsMeta($recipe),
             'preparation_time' => $recipe->preparation_time?->format('H:i'),
             'matched_food_ids' => $matchedFoodIds,
             'food_ids' => $foodIds,
@@ -72,7 +74,23 @@ class RecipePresenter
             'servings' => $this->number($originalServings !== null ? ($servings ?? $originalServings) : null),
             'original_servings' => $this->number($originalServings),
             'serving_type' => $recipe->serving_type,
+            ...$this->servingsMeta($recipe),
             'ingredients' => $ingredients,
+        ];
+    }
+
+    /**
+     * Additive servings fields (see AGENTS.md "Servings"): `servings_unit` (= serving_type),
+     * `servings_kind` (portions|batch) and `portions_per_batch` (portions one batch unit feeds).
+     *
+     * @return array{servings_unit: ?string, servings_kind: string, portions_per_batch: int|float|null}
+     */
+    public function servingsMeta(Recipe $recipe): array
+    {
+        return [
+            'servings_unit' => $recipe->serving_type,
+            'servings_kind' => ($recipe->servings_kind ?? ServingsKind::Portions)->value,
+            'portions_per_batch' => $this->number($recipe->portions_per_batch),
         ];
     }
 

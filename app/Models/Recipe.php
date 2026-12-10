@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Casts\AsDocuments;
 use App\Enums\Complexity;
+use App\Enums\ServingsKind;
+use App\Services\Servings;
 use App\Traits\Searchable;
 use Database\Factories\RecipeFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,6 +33,8 @@ class Recipe extends Model
         'is_public',
         'servings',
         'serving_type',
+        'servings_kind',
+        'portions_per_batch',
         'complexity',
         'instructions',
         'preparation_time',
@@ -40,10 +44,47 @@ class Recipe extends Model
     protected $casts = [
         'is_public' => 'boolean',
         'servings' => 'float',
+        'servings_kind' => ServingsKind::class,
+        'portions_per_batch' => 'float',
         'complexity' => Complexity::class,
         'preparation_time' => 'datetime:H:i',
         'photos' => AsDocuments::class.':recipes',
     ];
+
+    protected $attributes = [
+        'servings_kind' => 'portions',
+    ];
+
+    public function isBatch(): bool
+    {
+        return $this->servings_kind === ServingsKind::Batch;
+    }
+
+    /**
+     * Recipes whose servings need a human look (the «Check servings» filter): no servings,
+     * portions recipes with 1 or less, 20 or more, or a kind that does not fit the serving type.
+     * Mirrors the first reasons of Servings::reasons().
+     *
+     * @param  Builder<$this>  $query
+     */
+    public function scopeNeedsServingsReview(Builder $query): void
+    {
+        $portions = ServingsKind::Portions->value;
+        $batch = ServingsKind::Batch->value;
+
+        $query->where(function (Builder $query) use ($portions, $batch): void {
+            $query->whereNull('recipes.servings')
+                ->orWhere('recipes.servings', '<=', 0)
+                ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', $portions)->where('recipes.servings', '<=', Servings::MIN_PORTIONS))
+                ->orWhere('recipes.servings', '>=', Servings::LARGE_SERVINGS)
+                ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', $portions)->whereRaw('recipes.serving_type regexp ?', ['(?i)'.Servings::BATCH_PATTERN]))
+                ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', $batch)->where(
+                    fn (Builder $query) => $query->whereNull('recipes.serving_type')
+                        ->orWhere('recipes.serving_type', '')
+                        ->orWhereRaw('recipes.serving_type regexp ?', ['(?i)'.Servings::PORTION_PATTERN]),
+                ));
+        });
+    }
 
     /**
      * Visible to everyone, either on its own or through a published cookbook.

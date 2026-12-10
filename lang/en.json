@@ -496,5 +496,21 @@
     "Copy link to recipe": "Copy link to recipe",
     "Link copied": "Link copied",
     "The link could not be copied. Copy it from here:": "The link could not be copied. Copy it from here:",
-    "Private recipe: the link only works for signed-in people with access.": "Private recipe: the link only works for signed-in people with access."
+    "Private recipe: the link only works for signed-in people with access.": "Private recipe: the link only works for signed-in people with access.",
+    "Portions (scalable)": "Portions (scalable)",
+    "Whole units (tray, tin, loaf …)": "Whole units (tray, tin, loaf …)",
+    "Number of units, e.g. 1 tray.": "Number of units, e.g. 1 tray.",
+    "Number of portions or pieces. Half portions are allowed.": "Number of portions or pieces. Half portions are allowed.",
+    "Optional, e.g. Portionen, Stück, Blech.": "Optional, e.g. Portionen, Stück, Blech.",
+    "Kind of servings": "Kind of servings",
+    "Whole units (tray, springform, loaf …) are only scaled in whole units.": "Whole units (tray, springform, loaf …) are only scaled in whole units.",
+    "Portions per unit": "Portions per unit",
+    "How many people one unit feeds, e.g. 12 pieces per tray.": "How many people one unit feeds, e.g. 12 pieces per tray.",
+    ":count portions per unit": ":count portions per unit",
+    "Check servings": "Check servings",
+    "serving|servings": "serving|servings",
+    "batch|batches": "batch|batches",
+    "for": "for",
+    "Fewer units": "Fewer units",
+    "More units": "More units"
 }

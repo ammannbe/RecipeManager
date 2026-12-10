@@ -360,6 +360,10 @@ JSON API for the companion app "Shoppinglist", secured with Laravel Passport
   Photos are never exposed.
 * Ingredient text and scaling mirror the recipe page (`recipes/show.blade.php`, `recipeServings`
   in `app.js`); alternatives (`ingredient_id`) are returned as `alternatives` of their parent.
+* Servings fields (search and detail, additive): `servings`, `serving_type`, `servings_unit` (= `serving_type`),
+  `servings_kind` (`portions`|`batch`) and `portions_per_batch` (portions one unit feeds, batch only, else null).
+  `?servings=` keeps scaling by wanted ÷ `servings` for both kinds; for batch recipes a consumer asks for whole
+  units, e.g. `ceil(persons / portions_per_batch)` trays (see "Servings").
   Each ingredient has `converted` (`{amount, amount_max, unit}` in g/kg or ml/dl/l, scaled, see
   "Unit conversion"), null without amount or conversion data.
 * The API never creates recipes, foods, units etc. directly. `POST /api/recipe-drafts` takes a
@@ -601,6 +605,30 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   the foods used in recipes: densities measured loosely in a spoon/cup, null where a volume makes no sense
   (whole meat, sausages, bread, whole fruit/vegetables, salads, dough, chocolate bars). Foods whose units
   mean different things (Kaffee, Gemüsebouillon: liquid or powder) are left out on purpose.
+
+## Servings
+
+* `recipes.servings` decimal(5,1) (half portions, default 4 kept), `serving_type` free text (max 20),
+  `servings_kind` (`App\Enums\ServingsKind`: `portions` default, also "Stück"; `batch` = fixed units Blech,
+  Form/Springform/Cakeform, Gugelhopf, Laib, Kuchen, Zopf, Brot) and `portions_per_batch` (portions per unit).
+  Rules in `App\Services\Servings` (`BATCH_PATTERN`, also used as MariaDB `REGEXP`; unit labels «1 Blech»,
+  «2 Bleche», «4 Portionen»; audit `reasons()`). A batch type sets `batch` in the import, MCP `update-recipe` and
+  the form (live); migration `2026_12_10_090100_flag_batch_servings` ran `recipes:flag-batch-servings` once
+  (idempotent, query builder, no `updated_at`).
+* Filament: kind select, "Portions per unit" only for batch, serving type with a datalist, servings 0.5–999;
+  table column "Servings" and filters «Portionen prüfen» (`Recipe::scopeNeedsServingsReview()`: no servings,
+  portions ≤ 1, ≥ 20, kind/type mismatch) and kind. Recipe page: «für 4 Portionen»; batch recipes show a tray
+  icon, step in whole units («2 Bleche») and «≈ 24 Portionen» with `portions_per_batch`.
+* Review flow (AI only proposes, a human reviews): `ddev artisan recipes:audit-servings [--reason=…]
+  [--format=table|csv|json] [--output=file]` lists suspicious recipes with reason codes (`Servings::REASONS`).
+  `ddev artisan recipes:apply-servings <file> [--dry-run]` applies a reviewed JSON array of `{id,
+  servings_before, servings_after, kind_after?, type_after?, portions_per_batch_after?, reason}` (optional
+  `kind_before`/`type_before`/`portions_per_batch_before` are checked too): only while the recipe still has the
+  `before` values (checked again under a row lock), trashed/unknown/duplicate ids skipped, `saveQuietly()` on the
+  recipe row only (its own `updated_at`, no ingredients). Every change goes to `recipe_servings_changes`
+  (before/after JSON, reason, source file, batch uuid, `applied_at`, `reverted_at`); undo a run with
+  `recipes:apply-servings --revert=<batch> [--dry-run]` (only where the values still equal `after`).
+  Tests `RecipeServingsTest`.
 
 ## Number format
 

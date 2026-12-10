@@ -2,12 +2,14 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\ServingsKind;
 use App\Mcp\McpPermission;
 use App\Models\Category;
 use App\Models\Cookbook;
 use App\Models\Recipe;
 use App\Models\Tag;
 use App\Services\RecipeImport\RecipeJsonSchema;
+use App\Services\Servings;
 use App\Services\SwissSpelling;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Str;
@@ -65,6 +67,11 @@ class UpdateRecipeTool extends RecipeTool
         }
 
         $attributes = collect($data)->only(['name', 'servings', 'serving_type', 'complexity', 'preparation_time', 'source', 'is_public'])->all();
+
+        // A fixed batch unit (Blech, Springform …) as serving type makes a batch recipe.
+        if (Servings::kindForType($attributes['serving_type'] ?? null) === ServingsKind::Batch) {
+            $attributes['servings_kind'] = ServingsKind::Batch;
+        }
 
         if (array_key_exists('category', $data)) {
             $category = Category::query()->whereRaw('lower(name) = ?', [mb_strtolower($data['category'])])->first();

@@ -77,6 +77,10 @@
             class="grid gap-5 rounded-2xl border border-zinc-200 bg-white p-5 shadow-[0_18px_35px_-30px_rgba(15,23,42,0.75)] md:gap-6 md:p-6 dark:border-zinc-800 dark:bg-zinc-900"
             x-data="recipeServings({
                 initial: {{ $recipe->servings ?? 'null' }},
+                batch: {{ \Illuminate\Support\Js::from($servings['batch'] ?? false) }},
+                units: {{ \Illuminate\Support\Js::from($servings['units'] ?? null) }},
+                perUnit: {{ \Illuminate\Support\Js::from($servings['perUnit'] ?? null) }},
+                portions: {{ \Illuminate\Support\Js::from($servings['portions'] ?? null) }},
                 modes: {{ \Illuminate\Support\Js::from($unitModes ?? ['original']) }},
                 systems: {{ \Illuminate\Support\Js::from((object) ($cupSystems ?? [])) }},
             })"
@@ -103,38 +107,50 @@
                 <div class="flex flex-wrap items-center gap-1.5 pt-1">
                     @if ($recipe->servings)
                         <span class="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 py-1 pl-2.5 pr-1 text-xs font-semibold leading-none text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
-                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                                <circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                                <path d="M23 21v-2a4 4 0 0 0-3-3.87" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                                <path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                            </svg>
+                            @if ($servings['batch'] ?? false)
+                                {{-- A tray: batch recipes are scaled in whole units. --}}
+                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                    <rect x="2" y="8" width="20" height="9" rx="2" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                                    <path d="M6 12h12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                                </svg>
+                            @else
+                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                    <circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                    <path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                </svg>
+                            @endif
+                            <span>{{ __('for') }}</span>
 
                             <button
                                 type="button"
                                 class="inline-flex h-4 w-4 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-200 hover:text-zinc-900 disabled:pointer-events-none disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                                 @click="decrease()"
                                 :disabled="servings <= 1"
-                                aria-label="{{ __('Decrease servings') }}"
+                                aria-label="{{ ($servings['batch'] ?? false) ? __('Fewer units') : __('Decrease servings') }}"
                             >
                                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3 w-3">
                                     <path d="M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
                                 </svg>
                             </button>
 
-                            <span x-text="formatServings()"></span>{{ $recipe->serving_type ? ' ' . $recipe->serving_type : '' }}
+                            <span x-text="servingsLabel()">{{ \App\Services\Servings::label($recipe) }}</span>
 
                             <button
                                 type="button"
                                 class="inline-flex h-4 w-4 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                                 @click="increase()"
-                                aria-label="{{ __('Increase servings') }}"
+                                aria-label="{{ ($servings['batch'] ?? false) ? __('More units') : __('Increase servings') }}"
                             >
                                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3 w-3">
                                     <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
                                 </svg>
                             </button>
                         </span>
+                        @if (($servings['batch'] ?? false) && ($servings['perUnit'] ?? null))
+                            <span class="text-xs font-medium text-zinc-500 dark:text-zinc-400" x-text="portionsHint()"></span>
+                        @endif
                     @endif
 
                     @if ($recipe->complexity)

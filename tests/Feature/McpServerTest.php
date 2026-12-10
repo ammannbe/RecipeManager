@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\Measure;
+use App\Enums\ServingsKind;
 use App\Filament\Pages\ConnectedAiClients;
 use App\Mail\LookupRequestedMail;
 use App\Mcp\McpPermission;
@@ -266,6 +267,10 @@ class McpServerTest extends TestCase
             ->assertSee('"saved":true');
         $this->assertSame(4.0, $own->fresh()->servings);
         $this->assertStringContainsString('&lt;b&gt;', (string) $own->fresh()->instructions);
+
+        // A fixed batch unit as serving type makes a batch recipe.
+        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings' => 1, 'serving_type' => 'Springform'])->assertOk();
+        $this->assertSame(ServingsKind::Batch, $own->fresh()->servings_kind);
 
         RecipesServer::tool(UpdateRecipeTool::class, ['id' => $foreign->id, 'name' => 'Meins'])->assertHasErrors();
         RecipesServer::tool(DeleteRecipeTool::class, ['id' => $foreign->id])->assertHasErrors();

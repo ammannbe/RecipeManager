@@ -3,13 +3,16 @@
 namespace App\Filament\Resources\Recipes\Tables;
 
 use App\Enums\Complexity;
+use App\Enums\ServingsKind;
 use App\Filament\Resources\Recipes\Pages\ListRecipes;
 use App\Filament\Resources\Recipes\RecipeResource;
 use App\Filament\Resources\Recipes\RecipeTrashActions;
+use App\Http\Middleware\SetLocale;
 use App\Models\Author;
 use App\Models\Category;
 use App\Models\Cookbook;
 use App\Models\Recipe;
+use App\Services\Servings;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -25,6 +28,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Number;
 
 class RecipesTable
 {
@@ -54,6 +58,15 @@ class RecipesTable
                     ->label(__('Category'))
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('servings')
+                    ->label(__('Servings'))
+                    ->formatStateUsing(fn (Recipe $record): string => Servings::label($record) ?? '-')
+                    ->placeholder('-')
+                    ->description(fn (Recipe $record): ?string => $record->isBatch() && $record->portions_per_batch
+                        ? (string) __(':count portions per unit', ['count' => Number::format($record->portions_per_batch, maxPrecision: 1, locale: SetLocale::numberLocale())])
+                        : null)
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('preparation_time')
                     ->label(__('Time'))
                     ->time('H:i')
@@ -78,6 +91,12 @@ class RecipesTable
                 Filter::make('quick')
                     ->label(__('Max. 30 min'))
                     ->query(fn (Builder $query): Builder => $query->where('preparation_time', '<=', '00:30:00')),
+                Filter::make('check_servings')
+                    ->label(__('Check servings'))
+                    ->query(fn (Builder $query): Builder => $query->scopes('needsServingsReview')),
+                SelectFilter::make('servings_kind')
+                    ->label(__('Kind of servings'))
+                    ->options(ServingsKind::options()),
                 SelectFilter::make('complexity')
                     ->label(__('Complexity'))
                     ->options([

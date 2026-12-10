@@ -57,6 +57,8 @@ class SearchRecipesTool extends RecipeTool
             'cookbook' => $recipe->cookbook?->name,
             'servings' => $recipe->servings,
             'serving_type' => $recipe->serving_type,
+            'servings_kind' => $recipe->servings_kind->value,
+            'portions_per_batch' => $recipe->portions_per_batch,
             'is_public' => $recipe->is_public,
             'editable' => $user->can('update', $recipe),
             'url' => route('recipes.show', $recipe),
