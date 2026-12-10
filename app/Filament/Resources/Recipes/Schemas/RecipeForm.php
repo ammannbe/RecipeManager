@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Recipes\Schemas;
 use App\Ai\AiException;
 use App\Ai\RecipeAssistant;
 use App\Enums\Complexity;
+use App\Enums\ServingsKind;
 use App\Filament\Resources\Recipes\RecipeResource;
 use App\Models\Author;
 use App\Models\Category;
@@ -18,6 +19,7 @@ use App\Models\Tag;
 use App\Models\Unit;
 use App\Services\Document;
 use App\Services\RecipeImport\RecipeJsonSchema;
+use App\Services\Servings;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\FileUpload;
@@ -42,6 +44,14 @@ use Illuminate\Database\Eloquent\Builder;
 
 class RecipeForm
 {
+    /**
+     * The kind select's state is the enum when filled from a record, a string after a change.
+     */
+    private static function isBatch(mixed $kind): bool
+    {
+        return ($kind instanceof ServingsKind ? $kind : ServingsKind::tryFrom((string) $kind)) === ServingsKind::Batch;
+    }
+
     /**
      * The fields describing a single ingredient row.
      *
@@ -496,14 +506,43 @@ class RecipeForm
                     ->nullable(),
                 TextInput::make('servings')
                     ->label(__('Servings'))
+                    ->helperText(fn (Get $get): string => self::isBatch($get('servings_kind'))
+                        ? __('Number of units, e.g. 1 tray.')
+                        : __('Number of portions or pieces. Half portions are allowed.'))
                     ->numeric()
-                    ->minValue(0)
+                    ->minValue(0.5)
+                    ->maxValue(Servings::MAX_SERVINGS)
                     ->step(0.5)
                     ->nullable(),
                 TextInput::make('serving_type')
                     ->label(__('Serving type'))
-                    ->maxLength(20)
+                    ->helperText(__('Optional, e.g. Portionen, Stück, Blech.'))
+                    ->datalist(Servings::typeSuggestions())
+                    ->maxLength(RecipeJsonSchema::MAX_SERVING_TYPE)
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(function (Set $set, ?string $state): void {
+                        if (Servings::kindForType($state) === ServingsKind::Batch) {
+                            $set('servings_kind', ServingsKind::Batch->value);
+                        }
+                    })
                     ->nullable(),
+                Select::make('servings_kind')
+                    ->label(__('Kind of servings'))
+                    ->helperText(__('Whole units (tray, springform, loaf …) are only scaled in whole units.'))
+                    ->options(ServingsKind::options())
+                    ->default(ServingsKind::Portions->value)
+                    ->selectablePlaceholder(false)
+                    ->required()
+                    ->live(),
+                TextInput::make('portions_per_batch')
+                    ->label(__('Portions per unit'))
+                    ->helperText(__('How many people one unit feeds, e.g. 12 pieces per tray.'))
+                    ->numeric()
+                    ->minValue(0.5)
+                    ->maxValue(Servings::MAX_SERVINGS)
+                    ->step(0.5)
+                    ->nullable()
+                    ->visible(fn (Get $get): bool => self::isBatch($get('servings_kind'))),
                 Select::make('complexity')
                     ->label(__('Complexity'))
                     ->required()

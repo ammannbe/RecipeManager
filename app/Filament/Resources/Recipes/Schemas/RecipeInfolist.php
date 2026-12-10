@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Recipes\Schemas;
 
+use App\Enums\ServingsKind;
 use App\Models\Recipe;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -31,6 +32,14 @@ class RecipeInfolist
                 TextEntry::make('serving_type')
                     ->label(__('Serving type'))
                     ->placeholder('-'),
+                TextEntry::make('servings_kind')
+                    ->label(__('Kind of servings'))
+                    ->formatStateUsing(fn (?ServingsKind $state): string => $state?->label() ?? '-'),
+                TextEntry::make('portions_per_batch')
+                    ->label(__('Portions per unit'))
+                    ->numeric()
+                    ->placeholder('-')
+                    ->visible(fn (Recipe $record): bool => $record->isBatch()),
                 TextEntry::make('complexity')
                     ->label(__('Complexity'))
                     ->badge(),

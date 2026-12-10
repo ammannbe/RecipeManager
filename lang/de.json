@@ -496,5 +496,21 @@
     "Copy link to recipe": "Link zum Rezept kopieren",
     "Link copied": "Link kopiert",
     "The link could not be copied. Copy it from here:": "Der Link konnte nicht kopiert werden. Kopiere ihn hier:",
-    "Private recipe: the link only works for signed-in people with access.": "Privates Rezept: Der Link funktioniert nur für angemeldete Personen mit Zugriff."
+    "Private recipe: the link only works for signed-in people with access.": "Privates Rezept: Der Link funktioniert nur für angemeldete Personen mit Zugriff.",
+    "Portions (scalable)": "Portionen (skalierbar)",
+    "Whole units (tray, tin, loaf …)": "Ganze Einheiten (Blech, Form, Laib …)",
+    "Number of units, e.g. 1 tray.": "Anzahl Einheiten, z. B. 1 Blech.",
+    "Number of portions or pieces. Half portions are allowed.": "Anzahl Portionen oder Stück. Halbe Portionen sind möglich.",
+    "Optional, e.g. Portionen, Stück, Blech.": "Optional, z. B. Portionen, Stück, Blech.",
+    "Kind of servings": "Art der Menge",
+    "Whole units (tray, springform, loaf …) are only scaled in whole units.": "Ganze Einheiten (Blech, Springform, Laib …) werden nur in ganzen Einheiten umgerechnet.",
+    "Portions per unit": "Portionen pro Einheit",
+    "How many people one unit feeds, e.g. 12 pieces per tray.": "Für wie viele Personen eine Einheit reicht, z. B. 12 Stück pro Blech.",
+    ":count portions per unit": ":count Portionen pro Einheit",
+    "Check servings": "Portionen prüfen",
+    "serving|servings": "Portion|Portionen",
+    "batch|batches": "Rezeptmenge|Rezeptmengen",
+    "for": "für",
+    "Fewer units": "Weniger Einheiten",
+    "More units": "Mehr Einheiten"
 }
