@@ -2,6 +2,7 @@
 
 namespace App\Services\RecipeImport;
 
+use App\Enums\ServingsKind;
 use App\Models\Cookbook;
 use App\Models\Ingredient;
 use App\Models\IngredientGroup;
@@ -10,6 +11,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\RecipeNames;
 use App\Services\RecipePhotos;
+use App\Services\Servings;
 use App\Services\UnitConverter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -105,6 +107,8 @@ class RecipeImporter
                 'is_public' => $isPublic ?? ($resolvedCookbook === null || $resolvedCookbook->is_public),
                 'servings' => $parsed->servings,
                 'serving_type' => $parsed->servingType,
+                // A fixed batch unit (Blech, Springform …) makes a batch recipe.
+                'servings_kind' => Servings::kindForType($parsed->servingType) ?? ServingsKind::Portions,
                 'complexity' => $parsed->complexity,
                 'preparation_time' => $parsed->preparationTime,
                 // The recipe page renders instructions as HTML, so never let raw HTML through.
