@@ -421,6 +421,72 @@ Alpine.data('recipeServings', ({ initial, modes = ['original'], systems = {} }) 
     },
 }));
 
+// Share button of the recipe page: the system share sheet (Web Share API, also in the installed home-screen app
+// without URL bar), otherwise copying the link. Cancelling the sheet stays silent, other errors fall back to copying.
+Alpine.data('recipeShare', ({ url, title, text }) => ({
+    canShare: typeof navigator.share === 'function',
+    copied: false,
+    failed: false,
+    timer: null,
+
+    async share() {
+        const data = text ? { title, text, url } : { title, url };
+
+        try {
+            await navigator.share(data);
+        } catch (error) {
+            if (error?.name === 'AbortError') {
+                return;
+            }
+
+            await this.copy();
+        }
+    },
+
+    async copy() {
+        this.failed = false;
+
+        try {
+            await navigator.clipboard.writeText(url);
+        } catch {
+            if (! this.copyWithSelection()) {
+                this.failed = true;
+
+                return;
+            }
+        }
+
+        this.copied = true;
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => {
+            this.copied = false;
+        }, 2500);
+    },
+
+    // Older browsers and insecure origins without the Clipboard API.
+    copyWithSelection() {
+        const field = document.createElement('textarea');
+        field.value = url;
+        field.setAttribute('readonly', '');
+        field.style.position = 'fixed';
+        field.style.opacity = '0';
+        document.body.appendChild(field);
+        field.select();
+
+        let copied = false;
+
+        try {
+            copied = document.execCommand('copy');
+        } catch {
+            copied = false;
+        }
+
+        field.remove();
+
+        return copied;
+    },
+}));
+
 // Only stick when the element fits into the viewport below its sticky top offset,
 // otherwise its lower part could never be scrolled into view.
 Alpine.data('stickyWhenFits', () => ({

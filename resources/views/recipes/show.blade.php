@@ -1,3 +1,11 @@
+{{-- Defaults for views rendered without the controller (tests); RecipeController::show() passes them all. --}}
+@php
+    $shareUrl ??= $recipe->exists ? route('recipes.show', $recipe) : url()->current();
+    $shareText ??= '';
+    $isPublished ??= $recipe->isPublished();
+    $metaDescription ??= null;
+    $metaImage ??= null;
+@endphp
 <!doctype html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
@@ -5,7 +13,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{ $recipe->name }} - {{ config('app.name') }}</title>
     @include('partials.favicon')
-    @include('partials.meta', ['title' => $recipe->name])
+    <link rel="canonical" href="{{ $shareUrl }}">
+    @include('partials.meta', [
+        'title' => $recipe->name,
+        'metaType' => 'article',
+        'metaUrl' => $shareUrl,
+        'metaDescription' => $metaDescription,
+        'metaImage' => $metaImage ? $metaImage.'?v='.$recipe->updated_at->timestamp : null,
+    ])
     <script>
         (function () {
             var theme = localStorage.getItem('theme');
@@ -26,23 +41,37 @@
     @include('partials.nav')
 
     <main class="mx-auto grid w-full max-w-7xl gap-6 px-4 sm:px-6 [&>*]:min-w-0 py-8 pb-32 lg:gap-8 lg:py-10">
-        <div class="flex items-center justify-between gap-3">
-            <a href="{{ route('recipes.index') }}" class="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-600 transition hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <a href="{{ route('recipes.index') }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-zinc-600 transition hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-4 w-4">
                     <path d="M19 12H5M12 19L5 12L12 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
                 {{ __('Back to recipes') }}
             </a>
 
-            @if (user() && (user()->isAdmin() || user()->author_id === $recipe->author_id))
-                <a
-                    href="{{ \App\Filament\Resources\Recipes\RecipeResource::getUrl('edit', ['record' => $recipe]) }}"
-                    class="inline-flex items-center rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 shadow-sm transition hover:border-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                >
-                    {{ __('Edit') }}
-                </a>
-            @endif
+            <div class="flex items-center gap-2">
+                @include('recipes.partials.share-button')
+
+                @if (user() && (user()->isAdmin() || user()->author_id === $recipe->author_id))
+                    <a
+                        href="{{ \App\Filament\Resources\Recipes\RecipeResource::getUrl('edit', ['record' => $recipe]) }}"
+                        class="inline-flex min-h-11 items-center rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 shadow-sm transition hover:border-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 print:hidden"
+                    >
+                        {{ __('Edit') }}
+                    </a>
+                @endif
+            </div>
         </div>
+
+        @unless ($isPublished)
+            <p class="-mt-3 flex items-center justify-end gap-1.5 text-right text-xs text-zinc-500 print:hidden dark:text-zinc-400" data-share-private-hint>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5 shrink-0">
+                    <rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </svg>
+                {{ __('Private recipe: the link only works for signed-in people with access.') }}
+            </p>
+        @endunless
 
         <article
             class="grid gap-5 rounded-2xl border border-zinc-200 bg-white p-5 shadow-[0_18px_35px_-30px_rgba(15,23,42,0.75)] md:gap-6 md:p-6 dark:border-zinc-800 dark:bg-zinc-900"

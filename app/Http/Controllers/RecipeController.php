@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Complexity;
+use App\Http\Middleware\SetLocale;
 use App\Models\Category;
 use App\Models\Cookbook;
 use App\Models\Food;
@@ -15,6 +16,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Number;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class RecipeController extends Controller
@@ -221,9 +223,17 @@ class RecipeController extends Controller
             ->values();
 
         $cupSystems = $converter->cupSystems();
+        $shareText = $this->shareText($recipe);
+        $published = $recipe->isPublished();
 
         return view('recipes.show', [
             'recipe' => $recipe,
+            'shareUrl' => route('recipes.show', $recipe),
+            'shareText' => $shareText,
+            'isPublished' => $published,
+            // Link previews describe the recipe only when anyone may open it; crawlers get a 404 otherwise.
+            'metaDescription' => $published && $shareText !== '' ? $shareText : null,
+            'metaImage' => $published ? $recipe->photos->first()?->url() : null,
             'seasonFoods' => $seasonFoods,
             'inSeasonFoods' => $seasonFoods->filter(fn (Food $food): bool => $food->inSeason($month))->values(),
             // The mode choice only when a mode changes something (alternatives are in ingredients too).
@@ -271,6 +281,35 @@ class RecipeController extends Controller
         abort_if($document === null, 404);
 
         return $document->response() ?? abort(404);
+    }
+
+    /**
+     * Short plain text for sharing and link previews: servings and preparation time, if set.
+     */
+    private function shareText(Recipe $recipe): string
+    {
+        $parts = [];
+
+        if ($recipe->servings) {
+            $servings = Number::format($recipe->servings, maxPrecision: 2, locale: SetLocale::numberLocale());
+
+            $parts[] = $recipe->serving_type
+                ? $servings.' '.$recipe->serving_type
+                : __(':count servings', ['count' => $servings]);
+        }
+
+        if ($recipe->preparation_time) {
+            $hours = (int) $recipe->preparation_time->format('G');
+            $minutes = (int) $recipe->preparation_time->format('i');
+
+            $parts[] = match (true) {
+                $hours === 0 => __(':minutes min', ['minutes' => $minutes]),
+                $minutes === 0 => __(':hours h', ['hours' => $hours]),
+                default => __(':hours h :minutes min', ['hours' => $hours, 'minutes' => $minutes]),
+            };
+        }
+
+        return implode(' · ', $parts);
     }
 
     /**

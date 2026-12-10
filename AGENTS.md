@@ -632,7 +632,16 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   `src/favicon.png` (1024 px, transparent). Favicons (`partials/favicon.blade.php`, also in the
   panel via `HEAD_END`): `ddev npm run favicon -- --source src/favicon.png --theme '#7c3aed' --bg '#fafafa' --padding-bg '#ede7fd' --clean`.
   The nav, the panel brand (`filament/brand.blade.php`) and the OAuth page show `favicon-96x96.png`.
-  Link previews: `partials/meta.blade.php` + `public/og-image.png` (1200×630).
+  Link previews: `partials/meta.blade.php` + `public/og-image.png` (1200×630); pages pass `metaDescription`,
+  `metaImage`, `metaUrl`, `metaType` (prefixed, includes share the parent's variables). The recipe page sends
+  `article`, the canonical URL and, for published recipes only, servings/time as description and the first photo.
+* Home-screen install: `public/site.webmanifest` (`display: standalone`, no `start_url`/offline service worker;
+  `push-sw.js` is push only). Installed there is no browser share menu, hence the share button below.
+* Share button (`recipes/partials/share-button.blade.php`, `recipeShare` in `app.js`): Web Share API (title,
+  servings · time, canonical `recipes.show` URL) where `navigator.share` exists, otherwise "Copy link" (Clipboard
+  API, `execCommand` fallback, otherwise the URL is shown to copy). Cancelling is silent, other errors copy;
+  `print:hidden`. Private recipes keep it (people with access) with the hint that the link needs a sign-in
+  with access (guests get a 404, not a login). Tests `RecipeShareTest`.
 * Navigation `partials/nav.blade.php` (`siteNav`): desktop (≥ md) text links Recipes / Season
   calendar (active pill, `aria-current`), then language, theme and Login/Backend (the only button).
   Phones: hamburger opening a slide-down panel (backdrop, Escape/link closes, focus moved in and
