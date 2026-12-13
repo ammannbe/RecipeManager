@@ -11,6 +11,12 @@ database:
     version: "10.11"
 upload_dirs:
     - ../storage/app
+
+hooks:
+    post-pull:
+        # Remove the downloaded DB dump and file copy once ddev pull has imported them
+        - exec-host: rm -rf .ddev/.downloads
+
 use_dns_when_possible: true
 composer_version: "2"
 web_environment: []
