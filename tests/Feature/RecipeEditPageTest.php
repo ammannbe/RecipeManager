@@ -35,6 +35,20 @@ class RecipeEditPageTest extends TestCase
         $this->get(RecipeResource::getUrl('create'))->assertSuccessful()->assertDontSee('data-unsaved-changes', false);
     }
 
+    public function test_the_instructions_can_be_edited_and_saved_in_the_nested_editor_state(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $recipe = Recipe::factory()->create(['cookbook_id' => null, 'instructions' => '<ol><li><p>Eier trennen.</p></li><li><p>Mit 30g Zucker schlagen.</p></li></ol>']);
+
+        // The path is deeper than Livewire's default limit of 10 levels.
+        Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
+            ->set('data.instructions.content.0.content.1.content.0.content.0.text', 'Mit einem Esslöffel Zucker schlagen.')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertStringContainsString('Mit einem Esslöffel Zucker schlagen.', (string) $recipe->fresh()->instructions);
+    }
+
     public function test_a_freshly_loaded_recipe_with_a_tight_list_is_not_changed_by_the_editor(): void
     {
         $this->actingAs(User::factory()->admin()->create());

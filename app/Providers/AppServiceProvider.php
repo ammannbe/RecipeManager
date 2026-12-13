@@ -36,6 +36,10 @@ class AppServiceProvider extends ServiceProvider
             $event->extendSocialite('oidc', OidcProvider::class);
         });
 
+        // The rich text editor state is deeply nested (doc > list > item > paragraph > text); Livewire's default
+        // of 10 levels rejects editing the instructions of a recipe ("exceeds the maximum nesting depth").
+        config(['livewire.payload.max_nesting_depth' => 30]);
+
         Blade::directive('nl2br', function (string $expression) {
             return "<?php echo nl2br(e($expression)); ?>";
         });
