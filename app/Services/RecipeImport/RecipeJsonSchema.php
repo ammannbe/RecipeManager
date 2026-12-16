@@ -105,7 +105,9 @@ class RecipeJsonSchema
         - "photos" (array, max 10) of objects with "filename" (string), and either "data"
           (a base64 data URI such as "data:image/jpeg;base64,...") or "url" (a public,
           directly downloadable image URL). Optionally add "source" (string, max 255,
-          e.g. the website or photographer) and "is_ai_generated" (boolean).
+          e.g. the website or photographer) and "ai_mark": "original" (default), "enhanced"
+          (a real photo only improved by an AI) or "generated" (created by an AI). The older
+          "is_ai_generated" (boolean) is still read when "ai_mark" is missing.
 
         You can also paste a public recipe URL instead of a photo/PDF/text. If your AI
         tool can browse the web, it may fetch and read the page directly.

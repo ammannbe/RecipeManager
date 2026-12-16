@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\PhotoAiMark;
 use App\Models\Recipe;
 use App\Services\RecipeImport\RecipeJsonSchema;
 use Illuminate\Support\Facades\DB;
@@ -132,15 +133,15 @@ class RecipePhotos
      * Stores the image and appends it to the recipe's photos. The photos are re-read under a row
      * lock, so photos added at the same time are not lost; the file is removed if saving fails.
      *
-     * @return array{path: string, source: string|null, is_ai_generated: bool}
+     * @return array{path: string, source: string|null, ai_mark: string, is_ai_generated: bool}
      *
      * @throws InvalidArgumentException when the recipe already has the maximum of photos
      */
-    public function add(Recipe $recipe, string $binary, string $extension, ?string $source, bool $isAiGenerated, string $suffix = ''): array
+    public function add(Recipe $recipe, string $binary, string $extension, ?string $source, PhotoAiMark $aiMark, string $suffix = ''): array
     {
         $filename = (Str::slug($recipe->name) ?: 'photo').($suffix !== '' ? '-'.$suffix : '').'-'.Str::lower(Str::random(6)).'.'.$extension;
         $path = $recipe->getKey().'/'.$filename;
-        $photo = ['path' => $filename, 'source' => $source, 'is_ai_generated' => $isAiGenerated];
+        $photo = ['path' => $filename, 'source' => $source, ...$aiMark->attributes()];
 
         Storage::disk('recipes')->put($path, $binary);
 

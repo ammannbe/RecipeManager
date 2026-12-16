@@ -357,7 +357,7 @@ class RecipeImporter
             $stored[] = [
                 'path' => $filename,
                 'source' => $photo['source'],
-                'is_ai_generated' => $photo['is_ai_generated'],
+                ...$photo['ai_mark']->attributes(),
             ];
         }
 

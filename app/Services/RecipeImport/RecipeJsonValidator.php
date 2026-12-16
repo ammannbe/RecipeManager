@@ -2,7 +2,10 @@
 
 namespace App\Services\RecipeImport;
 
+use App\Enums\PhotoAiMark;
+use App\Rules\AgreesWithAiMark;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class RecipeJsonValidator
@@ -71,7 +74,9 @@ class RecipeJsonValidator
             'photos.*.data' => ['required_without:photos.*.url', 'nullable', 'string'],
             'photos.*.url' => ['required_without:photos.*.data', 'nullable', 'url'],
             'photos.*.source' => ['nullable', 'string', 'max:255'],
-            'photos.*.is_ai_generated' => ['nullable', 'boolean'],
+            'photos.*.ai_mark' => ['nullable', Rule::enum(PhotoAiMark::class)],
+            // Legacy flag: may only agree with ai_mark (a photo is never AI enhanced and generated).
+            'photos.*.is_ai_generated' => ['nullable', 'boolean', new AgreesWithAiMark],
         ];
 
         foreach ($ingredients as $suffix => $rule) {

@@ -3,6 +3,7 @@
 namespace App\ValueObjects;
 
 use App\Casts\AsDocuments;
+use App\Enums\PhotoAiMark;
 use App\Services\Document;
 use Illuminate\Contracts\Database\Eloquent\Castable;
 use Illuminate\Support\Collection;
@@ -14,7 +15,8 @@ class Documents extends Collection implements Castable
 {
     /**
      * Create a new Documents instance from an array. Accepts both legacy plain filename
-     * strings and the current {path, source, is_ai_generated} shape for back-compat.
+     * strings and the {path, source, ai_mark, is_ai_generated} shape for back-compat (rows from
+     * before ai_mark: is_ai_generated decides, see PhotoAiMark::fromArray()).
      *
      * @param  ?array<int, array<string, mixed>|string>  $items
      */
@@ -26,7 +28,7 @@ class Documents extends Collection implements Castable
                     implode('/', [$directory, $photo['path']]),
                     $disk,
                     $photo['source'] ?? null,
-                    (bool) ($photo['is_ai_generated'] ?? false),
+                    PhotoAiMark::fromArray($photo),
                 );
             }
 

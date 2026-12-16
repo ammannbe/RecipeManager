@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\PhotoAiMark;
 use App\Models\Category;
 use App\Models\Cookbook;
 use App\Models\Food;
 use App\Models\IngredientAttribute;
+use App\Models\Recipe;
 use App\Models\Tag;
 use App\Models\Unit;
 use App\Models\User;
@@ -13,10 +15,15 @@ use App\Services\RecipeImport\RecipeImporter;
 use App\Services\RecipeImport\RecipeJsonExporter;
 use App\Services\RecipeImport\RecipeJsonSchema;
 use App\Services\RecipeImport\RecipeJsonValidator;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class RecipeJsonExportTest extends TestCase
 {
+    /** A 1×1 PNG. */
+    private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
     private function seedLookups(): void
     {
         Category::factory()->create(['name' => 'Dessert']);
@@ -93,5 +100,43 @@ class RecipeJsonExportTest extends TestCase
 
         $this->assertSame([], $data['photos']);
         $this->assertSame('apfelkuchen.json', app(RecipeJsonExporter::class)->filename($recipe));
+    }
+
+    public function test_exported_photos_keep_their_source_and_ai_mark(): void
+    {
+        Storage::fake('recipes');
+        $recipe = Recipe::factory()->create(['photos' => [
+            ['path' => 'a.png', 'source' => 'Anna', 'ai_mark' => 'enhanced'],
+        ]]);
+        Storage::disk('recipes')->put($recipe->id.'/a.png', (string) base64_decode(self::PNG));
+
+        $data = app(RecipeJsonExporter::class)->toArray($recipe, withPhotos: true);
+        $photo = $data['photos'][0];
+
+        $this->assertSame(['filename' => 'a.png', 'source' => 'Anna', 'ai_mark' => 'enhanced', 'is_ai_generated' => false], array_diff_key($photo, ['data' => 1]));
+        $this->assertStringStartsWith('data:image/png;base64,', $photo['data']);
+
+        // The import reads it back with the same mark.
+        $parsed = app(RecipeJsonValidator::class)->validate((string) json_encode([...RecipeJsonSchema::example(), 'photos' => [$photo]]));
+        $this->assertSame(PhotoAiMark::Enhanced, $parsed->photos[0]['ai_mark']);
+    }
+
+    public function test_the_import_accepts_only_one_ai_mark_per_photo(): void
+    {
+        $photo = ['filename' => 'a.png', 'data' => 'data:image/png;base64,'.self::PNG];
+        $parse = fn (array $extra) => app(RecipeJsonValidator::class)->validate((string) json_encode([...RecipeJsonSchema::example(), 'photos' => [[...$photo, ...$extra]]]));
+
+        $this->assertSame(PhotoAiMark::Generated, $parse(['is_ai_generated' => true])->photos[0]['ai_mark']);
+        $this->assertSame(PhotoAiMark::Generated, $parse(['ai_mark' => 'generated', 'is_ai_generated' => true])->photos[0]['ai_mark']);
+        $this->assertSame(PhotoAiMark::Original, $parse([])->photos[0]['ai_mark']);
+
+        foreach ([['ai_mark' => 'enhanced', 'is_ai_generated' => true], ['ai_mark' => 'original', 'is_ai_generated' => true], ['ai_mark' => 'both']] as $extra) {
+            try {
+                $parse($extra);
+                $this->fail('Accepted '.json_encode($extra));
+            } catch (ValidationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 }

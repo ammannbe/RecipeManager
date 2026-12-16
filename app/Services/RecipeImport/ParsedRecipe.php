@@ -2,13 +2,15 @@
 
 namespace App\Services\RecipeImport;
 
+use App\Enums\PhotoAiMark;
+
 class ParsedRecipe
 {
     /**
      * @param  array<int, string>  $tags
      * @param  array<int, ParsedIngredient>  $ingredients
      * @param  array<int, ParsedGroup>  $groups
-     * @param  array<int, array{filename: string, data: ?string, url: ?string, source: ?string, is_ai_generated: bool}>  $photos
+     * @param  array<int, array{filename: string, data: ?string, url: ?string, source: ?string, ai_mark: PhotoAiMark}>  $photos
      */
     public function __construct(
         public readonly string $name,
@@ -64,7 +66,7 @@ class ParsedRecipe
                     'data' => is_string($photo['data'] ?? null) ? $photo['data'] : null,
                     'url' => is_string($photo['url'] ?? null) ? $photo['url'] : null,
                     'source' => self::string($photo['source'] ?? null),
-                    'is_ai_generated' => (bool) ($photo['is_ai_generated'] ?? false),
+                    'ai_mark' => PhotoAiMark::fromArray($photo),
                 ];
             }
         }

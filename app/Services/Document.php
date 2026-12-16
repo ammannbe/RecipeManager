@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\PhotoAiMark;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -12,7 +13,7 @@ class Document implements \JsonSerializable
         protected string $path,
         protected string $disk = 'local',
         protected ?string $source = null,
-        protected bool $isAiGenerated = false,
+        protected PhotoAiMark $aiMark = PhotoAiMark::Original,
     ) {}
 
     public function source(): ?string
@@ -20,9 +21,30 @@ class Document implements \JsonSerializable
         return $this->source;
     }
 
+    public function aiMark(): PhotoAiMark
+    {
+        return $this->aiMark;
+    }
+
     public function isAiGenerated(): bool
     {
-        return $this->isAiGenerated;
+        return $this->aiMark === PhotoAiMark::Generated;
+    }
+
+    /**
+     * A real photo the AI only improved; never together with isAiGenerated().
+     */
+    public function isAiEnhanced(): bool
+    {
+        return $this->aiMark === PhotoAiMark::Enhanced;
+    }
+
+    /**
+     * Label of the AI mark for captions, null for original photos.
+     */
+    public function aiLabel(): ?string
+    {
+        return $this->aiMark->caption();
     }
 
     protected function disk(): Filesystem
@@ -142,14 +164,14 @@ class Document implements \JsonSerializable
     }
 
     /**
-     * @return array{path: string, source: ?string, is_ai_generated: bool}
+     * @return array{path: string, source: ?string, ai_mark: string, is_ai_generated: bool}
      */
     public function jsonSerialize(): array
     {
         return [
             'path' => $this->name(),
             'source' => $this->source,
-            'is_ai_generated' => $this->isAiGenerated,
+            ...$this->aiMark->attributes(),
         ];
     }
 }

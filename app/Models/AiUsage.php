@@ -26,7 +26,7 @@ class AiUsage extends Model
     ];
 
     /**
-     * Readable name of a feature (recipe, image, image_edit, conversion).
+     * Readable name of a feature (recipe, image, image_edit, photo_check, conversion).
      */
     public static function featureLabel(string $feature): string
     {
@@ -34,6 +34,7 @@ class AiUsage extends Model
             'recipe' => __('Recipe'),
             'image' => __('Photo'),
             'image_edit' => __('Photo enhancement'),
+            'photo_check' => __('Photo check'),
             'conversion' => __('Conversions'),
             default => $feature,
         };

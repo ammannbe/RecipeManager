@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Recipes\Schemas;
 use App\Ai\AiException;
 use App\Ai\RecipeAssistant;
 use App\Enums\Complexity;
+use App\Enums\PhotoAiMark;
 use App\Enums\ServingsKind;
 use App\Filament\Resources\Recipes\RecipeResource;
 use App\Models\Author;
@@ -32,12 +33,14 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Size;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
@@ -349,14 +352,15 @@ class RecipeForm
             ->icon(Heroicon::OutlinedSparkles)
             ->visible(fn (Repeater $component, array $arguments): bool => self::enhanceablePhoto($component, $arguments) !== null)
             ->modalHeading(__('Enhance photo with AI'))
-            ->modalDescription(__('The AI creates an improved copy of the photo, added to the photos and marked as AI generated; the original stays. Unsaved changes are lost.'))
+            ->modalDescription(__('The AI creates an improved copy of the photo, added to the photos and marked as AI enhanced (a copy of an AI generated photo stays AI generated); the original stays. Unsaved changes are lost.'))
             ->modalSubmitActionLabel(__('Enhance'))
             ->schema([
                 Textarea::make('instruction')
                     ->label(__('Instruction'))
-                    ->helperText(__('Empty: improve light, colors and sharpness without changing the dish or the composition.'))
+                    ->default(__(RecipeAssistant::DEFAULT_ENHANCE_INSTRUCTION))
+                    ->helperText(__('Only for a better photo of this dish: light, colors, sharpness, geometry, crop or a tidier background. Other requests are refused. Empty: the default.'))
                     ->rows(3)
-                    ->maxLength(1000),
+                    ->maxLength(RecipeAssistant::MAX_INSTRUCTION_LENGTH),
             ])
             ->action(function (array $data, Repeater $component, array $arguments, RecipeAssistant $assistant): void {
                 $filename = self::enhanceablePhoto($component, $arguments);
@@ -608,8 +612,15 @@ class RecipeForm
                             ->label(__('Source'))
                             ->maxLength(255)
                             ->nullable(),
-                        Toggle::make('is_ai_generated')
-                            ->label(__('AI generated')),
+                        // One choice, so a photo is never both AI enhanced and AI generated.
+                        ToggleButtons::make('ai_mark')
+                            ->label(__('AI label'))
+                            ->options(PhotoAiMark::class)
+                            ->default(PhotoAiMark::Original->value)
+                            ->required()
+                            ->inline()
+                            ->grouped()
+                            ->size(Size::Small),
                     ])
                     ->columnSpanFull(),
                 Repeater::make('ungroupedIngredients')

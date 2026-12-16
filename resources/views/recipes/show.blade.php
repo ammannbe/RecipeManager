@@ -223,7 +223,7 @@
             @php($photoUrls = $recipe->photos->map(fn ($photo) => [
                 'url' => $photo->url().'?v='.$recipe->updated_at->timestamp,
                 'source' => $photo->source(),
-                'is_ai_generated' => $photo->isAiGenerated(),
+                'ai_label' => $photo->aiLabel(),
             ])->values())
 
             @if ($photoUrls->count() > 1)
@@ -275,10 +275,10 @@
                         >
 
                         <span
-                            x-show="images[current].source || images[current].is_ai_generated"
+                            x-show="images[current].source || images[current].ai_label"
                             x-cloak
                             class="absolute bottom-2 right-2 inline-flex items-center rounded-full border border-white/80 bg-zinc-900/65 px-2.5 py-1 text-[0.7rem] font-medium text-white backdrop-blur-[3px]"
-                            x-text="images[current].is_ai_generated ? '{{ __('AI generated') }}' + (images[current].source ? ' · ' + images[current].source : '') : images[current].source"
+                            x-text="[images[current].ai_label, images[current].source].filter(Boolean).join(' · ')"
                         ></span>
 
                         <button
@@ -324,13 +324,9 @@
                         class="max-h-112 w-full rounded-xl object-cover"
                     >
 
-                    @if ($photoUrls->first()['source'] || $photoUrls->first()['is_ai_generated'])
+                    @if ($photoUrls->first()['source'] || $photoUrls->first()['ai_label'])
                         <span class="absolute bottom-2 right-2 inline-flex items-center rounded-full border border-white/80 bg-zinc-900/65 px-2.5 py-1 text-[0.7rem] font-medium text-white backdrop-blur-[3px]">
-                            @if ($photoUrls->first()['is_ai_generated'])
-                                {{ __('AI generated') }}{{ $photoUrls->first()['source'] ? ' · '.$photoUrls->first()['source'] : '' }}
-                            @else
-                                {{ $photoUrls->first()['source'] }}
-                            @endif
+                            {{ collect([$photoUrls->first()['ai_label'], $photoUrls->first()['source']])->filter()->implode(' · ') }}
                         </span>
                     @endif
                 </div>

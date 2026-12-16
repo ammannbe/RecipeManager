@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Recipes\Pages;
 
 use App\Ai\AiException;
 use App\Ai\RecipeAssistant;
+use App\Enums\PhotoAiMark;
 use App\Filament\Resources\Recipes\RecipeResource;
 use App\Filament\Resources\Recipes\RecipeTrashActions;
 use App\Models\Recipe;
@@ -37,7 +38,7 @@ class EditRecipe extends EditRecord
             ->map(fn (Document $document): array => [
                 'path' => $record->getKey().'/'.$document->name(),
                 'source' => $document->source(),
-                'is_ai_generated' => $document->isAiGenerated(),
+                'ai_mark' => $document->aiMark()->value,
             ])
             ->values()
             ->all();
@@ -60,7 +61,7 @@ class EditRecipe extends EditRecord
             ->map(fn (array $photo): array => [
                 'path' => basename($photo['path']),
                 'source' => $photo['source'] ?? null,
-                'is_ai_generated' => (bool) ($photo['is_ai_generated'] ?? false),
+                ...PhotoAiMark::fromArray($photo)->attributes(),
             ])
             ->unique('path')
             ->values();

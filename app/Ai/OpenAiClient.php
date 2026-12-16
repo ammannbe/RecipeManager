@@ -24,6 +24,14 @@ class OpenAiClient
      */
     public ?array $lastUsage = null;
 
+    /**
+     * Forgets the usage of the previous request, so a failed request is not billed with it.
+     */
+    public function resetUsage(): void
+    {
+        $this->lastUsage = null;
+    }
+
     public static function enabled(): bool
     {
         return filled(config('services.openai.key'));
@@ -190,6 +198,16 @@ class OpenAiClient
     public static function text(string $text): array
     {
         return ['type' => 'input_text', 'text' => $text];
+    }
+
+    /**
+     * Image binary (JPEG, PNG, WebP) as inline input part.
+     *
+     * @return array<string, mixed>
+     */
+    public static function inlineImage(string $binary, string $mime): array
+    {
+        return ['type' => 'input_image', 'image_url' => 'data:'.$mime.';base64,'.base64_encode($binary), 'detail' => 'high'];
     }
 
     /**

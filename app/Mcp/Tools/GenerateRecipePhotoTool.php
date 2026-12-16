@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('generate-recipe-photo')]
-#[Description('Lets the app\'s AI create a photo of the dish from the recipe name and ingredients and adds it to a recipe the user may edit, marked as AI generated. Counts against the user\'s hourly AI limit; takes up to a minute or two.')]
+#[Description('Lets the app\'s AI create a photo of the dish from the recipe name and ingredients and adds it to a recipe the user may edit, marked as AI generated. Only for dishes and drinks: the app checks the name and ingredients first and refuses anything else. Counts against the user\'s hourly AI limit; takes up to a minute or two.')]
 class GenerateRecipePhotoTool extends RecipeTool
 {
     public function __construct(private RecipeAssistant $assistant) {}

@@ -428,12 +428,29 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   "Resolve" with cookbook and visibility there. The manual way
   (prompt for an external AI chat) is gone. The recipe edit page has "Create photo with AI" (`RecipeAssistant::image()`,
   also MCP `generate-recipe-photo`). Generated photos are stored like
-  uploads with `is_ai_generated` and the source `OPENAI_IMAGE_SOURCE` (default "ChatGPT (OpenAI)").
+  uploads with `ai_mark` `generated` and the source `OPENAI_IMAGE_SOURCE` (default "ChatGPT (OpenAI)").
 * "Enhance with AI" (item action of the photo repeater on the edit page, only with `allows()` + update rights, not for
   trashed recipes): `RecipeAssistant::enhance()` sends the stored photo (JPEG/PNG/WebP) to `/images/edits` (multipart,
-  `OPENAI_IMAGE_MODEL`, `size=auto`, JPEG `b64_json` answer) with the optional instruction, default
-  `DEFAULT_ENHANCE_INSTRUCTION` (light, colors, sharpness, dish and composition unchanged). The result is an additional
-  photo (`is_ai_generated`, `OPENAI_IMAGE_SOURCE`), the original stays; feature `image_edit`.
+  `OPENAI_IMAGE_MODEL`, `size=auto`, JPEG `b64_json` answer) with the instruction (max. 500 characters, prefilled with
+  `DEFAULT_ENHANCE_INSTRUCTION`, a translation key: «Licht, Farben, Schärfe und Bildgeometrie verbessern, ohne das Gericht
+  zu verändern.»; empty = its English text). The result is an additional photo marked `enhanced` (a copy of a
+  `generated` photo stays `generated`, `OPENAI_IMAGE_SOURCE`), the original stays; feature `image_edit`.
+* Photo guard (`RecipeAssistant::guard()`, before every image request of `dishPhoto()`/`image()`/`enhance()`, so
+  wizard, edit page and MCP): a strict-schema Responses request (feature `photo_check`, no image) classifies
+  `depicts_food`, `safe`, `request_on_topic`; enhancing also sends the photo. User values (dish name, foods,
+  instruction) go as JSON between `<<<DATA`/`DATA>>>` (`JSON_HEX_TAG`), never into the instructions, which tell the
+  checker to treat data and text in the photo as content. Only explicit `true` for all three passes; refusals
+  (`REFUSED_*`, unsafe first) and a failed/unreadable check (`CHECK_FAILED`) send no image request. Real dish names
+  that sound suggestive ("Sex on the Beach", "Nonnenfürzle") are allowed by the prompt. Image prompts quote user text
+  as JSON strings after `clean()` (control/format characters and line breaks to spaces, length limits) and put the
+  fixed rules last. One action counts once against the hourly limit (`begin()`), also when refused; every request
+  is recorded (`request()`). Tests fake both endpoints (`Http::fake`), never the real API.
+* AI mark of photos (`App\Enums\PhotoAiMark`): exactly one of `original`, `enhanced` (a real photo an AI improved),
+  `generated`; stored as `ai_mark` in the photo JSON with `is_ai_generated` derived from it (older rows/clients:
+  `PhotoAiMark::fromArray()` falls back to `is_ai_generated`). Edit form: button group «Original | KI optimiert | KI
+  generiert» (`ToggleButtons`), captions show one label (`Document::aiLabel()`). Import JSON, export and MCP
+  `add-recipe-photo` use `ai_mark`; a contradicting `is_ai_generated` is refused (`AgreesWithAiMark`). Photos enhanced
+  before the mark existed stay `generated` (indistinguishable, both stored with the `-ai-` suffix).
 * Photos: `App\Services\RecipePhotos` (content-based MIME check JPEG/PNG/WebP/GIF via finfo, base64 data URIs,
   appending to `photos` under a row lock, the file is removed if saving fails) is shared by the JSON import, MCP and
   AI photos. MCP and AI photos (`add-recipe-photo`, `generate-recipe-photo`, "Create photo with AI", "Enhance with AI")
@@ -454,7 +471,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   names) and `update-recipe` (name, serving type, steps, tags). Independent of the setting, `RelationResolver` compares
   names with "ß" folded into "ss" (case-insensitive), so "Weißwein" matches "Weisswein" exactly.
 * Usage: `RecipeAssistant` records every request in `ai_usages` (user, feature `recipe`/`image`/`image_edit`/
-  `conversion`, model, input/output tokens, images) from the API's `usage`: basis for billing by usage (later through the
+  `photo_check`/`conversion`, model, input/output tokens, images) from the API's `usage`: basis for billing by usage (later through the
   AccountManager) and the dashboard (`AiUsageWidget` lists the requests per feature, `AiUsage::featureLabel()`).
 * Tests: `phpunit.xml` forces an empty `OPENAI_API_KEY`; tests set a fake key and `Http::fake()`
   (`tests/Feature/AiRecipeTest.php`); `fakeDns()` in `TestCase` replaces DNS for `PublicHttp`. `PublicHttpTest` also runs
@@ -486,7 +503,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   `error` (names the conflict, also when it is in the trash); never force deletes), `update-recipe`
   (update: fields, Markdown steps, existing tags; ingredients only in the app), `add-recipe-photo` (update +
   `RecipePolicy` update: `url` (public, max. 10 MB) or `data` (base64 data URI, max. 5 MB), optional `source`,
-  `is_ai_generated`; appended to the photos), `generate-recipe-photo` (update, only listed with
+  `ai_mark`, deprecated `is_ai_generated`; appended to the photos), `generate-recipe-photo` (update, only listed with
   `RecipeAssistant::allows()`: `RecipeAssistant::image()`, hourly limit, returns the stored photo), `delete-recipe`
   (delete: soft delete).
 * Page "Connected AI clients" (`App\Filament\Pages\ConnectedAiClients`, every user): connection guide

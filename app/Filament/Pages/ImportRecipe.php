@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Ai\AiException;
 use App\Ai\RecipeAssistant;
 use App\Enums\Measure;
+use App\Enums\PhotoAiMark;
 use App\Filament\Resources\Recipes\RecipeResource;
 use App\Filament\Resources\Recipes\RecipeTrashActions;
 use App\Mail\LookupRequestedMail;
@@ -1462,7 +1463,7 @@ class ImportRecipe extends Page
                     $binary,
                     $photos->extension($binary, RecipePhotos::MAX_DOWNLOAD_BYTES),
                     $ai ? (string) config('services.openai.image_source') : null,
-                    $ai,
+                    $ai ? PhotoAiMark::Generated : PhotoAiMark::Original,
                     $ai ? 'ai' : '',
                 );
             } catch (InvalidArgumentException $exception) {

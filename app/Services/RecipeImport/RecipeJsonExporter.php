@@ -102,7 +102,7 @@ class RecipeJsonExporter
     }
 
     /**
-     * @return array<int, array{filename: string, data: string}>
+     * @return array<int, array{filename: string, data: string, source: string|null, ai_mark: string, is_ai_generated: bool}>
      */
     private function photos(Recipe $recipe): array
     {
@@ -125,6 +125,8 @@ class RecipeJsonExporter
             $photos[] = [
                 'filename' => $document->name(),
                 'data' => 'data:'.Storage::disk('recipes')->mimeType($path).';base64,'.base64_encode($binary),
+                'source' => $document->source(),
+                ...$document->aiMark()->attributes(),
             ];
         }
 
