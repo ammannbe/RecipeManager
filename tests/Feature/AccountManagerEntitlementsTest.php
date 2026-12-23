@@ -464,6 +464,24 @@ class AccountManagerEntitlementsTest extends TestCase
         $this->assertNotNull($other->fresh());
     }
 
+    public function test_user_deleted_hands_shared_cookbooks_over_with_the_transfer_setting(): void
+    {
+        config(['users.deletion.shared_cookbooks' => 'transfer']);
+        $member = User::factory()->create();
+        $shared = Cookbook::factory()->create(['author_id' => $this->user->author_id, 'name' => 'Geteilt']);
+        app(CookbookSharing::class)->addMember($shared, $member, ['can_read' => true]);
+        $recipe = Recipe::factory()->create(['cookbook_id' => $shared->id, 'author_id' => $this->user->author_id, 'name' => 'Bleibt']);
+        $private = Cookbook::factory()->create(['author_id' => $this->user->author_id, 'name' => 'Privat']);
+        $this->store($this->user, 'active');
+
+        $this->webhook('user.deleted', ['user' => ['sub' => 'sub-123']])->assertNoContent();
+
+        $this->assertNull(User::withTrashed()->find($this->user->id));
+        $this->assertSame($member->author_id, $shared->fresh()?->author_id);
+        $this->assertSame($member->author_id, $recipe->fresh()?->author_id);
+        $this->assertNull(Cookbook::withTrashed()->find($private->id));
+    }
+
     public function test_user_deleted_never_touches_users_without_a_linked_sign_in(): void
     {
         $emergency = User::factory()->admin()->create();

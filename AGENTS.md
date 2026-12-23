@@ -336,12 +336,25 @@ If any command fails, repeat the process from the beginning.
   (`Login::mount()` shows «Dein Zugang zu :app ist gesperrt.» / «… ist nicht freigeschaltet.»); API/MCP get 403 JSON with the
   message. The OIDC callback refuses blocked users after the sync. Passport tokens stay (access returns with the status).
 * `user.deleted` = `App\Services\UserDeletion` (also for soft-deleted users): the user's cookbooks with all their recipes
-  (like deleting a user always did, also shared ones) and their recipes without cookbook are force deleted (photos go with
+  and their recipes without cookbook are force deleted (photos go with
   `RecipeObserver`), recipes they added to other users' cookbooks move to that cookbook's author, memberships go
   (`UserObserver`, `Households::forget()`), OAuth tokens/codes/clients, MCP grants, sessions (database driver), drafts
   and import photos; then the user and the author are force deleted. AI usage rows stay without user. Applied whenever the
   webhook is open (also with only mirrored households). Removing the access is no deletion (`status: none`).
-* Tests: `AccountManagerEntitlementsTest` (fake AccountManager via `Http::fake`, signed webhooks, Socialite mock).
+* Shared cookbooks of a deleted user: `USER_DELETION_SHARED_HANDOVER` (`config/users.php`
+  `deletion.shared_cookbooks`, env only; `UserDeletion::transfersSharedCookbooks()`). `delete` (default, any other value
+  too): deleted with the other cookbooks as above. `transfer`: a live cookbook somebody else has access to (a member in
+  `cookbook_user` or a member of a household in `cookbook_household`, with at least one grant, not trashed, with an
+  author) goes to `UserDeletion::heir()`: highest grant (admin > delete > update > create > read, shares add up), then
+  personal membership before household access (like Shoppinglist: shared by e-mail first), then the longest access
+  (membership `created_at`; household: the later of share `created_at` and `joined_at`), then the lowest user id. The new
+  owner's `cookbook_user` row goes (the owner holds every grant), other members, household shares, pending invitations,
+  `is_public` and photos stay, the user's recipes in it (also trashed) move to the new owner, a name the new owner
+  already uses gets " (2)" … Public alone is no access: public cookbooks without such a member, trashed cookbooks and
+  private ones are deleted. Admins deleting a user in the Author form only soft delete (trash, `UserObserver::deleting`),
+  the setting does not apply there.
+* Tests: `AccountManagerEntitlementsTest` (fake AccountManager via `Http::fake`, signed webhooks, Socialite mock),
+  `UserDeletionTest` (both modes, ranking, names, API/MCP after the hand-over).
 
 ## Companion App API (Shoppinglist)
 
