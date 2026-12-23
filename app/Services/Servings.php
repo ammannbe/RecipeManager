@@ -58,18 +58,25 @@ class Servings
     public const MAX_BATCH_UNITS = 4;
 
     /**
-     * Audit reason codes. The first five are also covered by Recipe::scopeNeedsServingsReview().
+     * Audit reason codes. REVIEW_REASONS are also covered by Recipe::scopeNeedsServingsReview().
      */
     public const REASONS = [
         'servings_missing' => 'No servings (null or 0)',
         'servings_one' => 'Portions recipe with 1 serving or less',
-        'servings_large' => '20 servings or more',
+        'servings_large' => '20 servings or more (not for yields)',
         'batch_type_as_portions' => 'Batch unit (Blech, Form …) counted as portions',
         'batch_without_unit' => 'Batch recipe without a portion unit or with a portion unit',
+        'yield_without_unit' => 'Yield recipe without a unit or with portions/persons as unit',
+        'yield_type_as_portions' => 'Yield unit (Stück, Gläser, Tafeln, Liter …) counted as portions',
         'batch_many_units' => 'Batch recipe with more than 4 units',
         'batch_without_portions' => 'Batch recipe without portions per unit',
         'type_variant' => 'Serving type spelled differently (stk, Stücke …)',
     ];
+
+    /**
+     * Reasons the «Check servings» filter shows (unless the servings were confirmed).
+     */
+    public const REVIEW_REASONS = ['servings_missing', 'servings_one', 'servings_large', 'batch_type_as_portions', 'batch_without_unit', 'yield_without_unit'];
 
     /**
      * Singular => plural of common units, so «2 Bleche» and «1 Portion» read naturally.
@@ -222,12 +229,21 @@ class Servings
             $reasons[] = 'servings_one';
         }
 
-        if ($servings !== null && $servings >= self::LARGE_SERVINGS) {
+        // 46 Stück Guetzli or 30 Gläser are fine.
+        if ($servings !== null && $servings >= self::LARGE_SERVINGS && $kind !== ServingsKind::Yield) {
             $reasons[] = 'servings_large';
         }
 
         if ($kind === ServingsKind::Portions && self::isBatchType($type)) {
             $reasons[] = 'batch_type_as_portions';
+        }
+
+        if ($kind === ServingsKind::Portions && self::isYieldType($type)) {
+            $reasons[] = 'yield_type_as_portions';
+        }
+
+        if ($kind === ServingsKind::Yield && ($type === null || trim($type) === '' || self::isPersonsType($type))) {
+            $reasons[] = 'yield_without_unit';
         }
 
         if ($kind === ServingsKind::Batch) {
@@ -249,5 +265,15 @@ class Servings
         }
 
         return $reasons;
+    }
+
+    /**
+     * Whether the «Check servings» filter lists the recipe (PHP mirror of
+     * Recipe::scopeNeedsServingsReview()): a review reason and not confirmed since.
+     */
+    public static function needsReview(Recipe $recipe): bool
+    {
+        return $recipe->servings_checked_at === null
+            && array_intersect(self::reasons($recipe), self::REVIEW_REASONS) !== [];
     }
 }

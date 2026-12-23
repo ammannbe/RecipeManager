@@ -523,5 +523,9 @@
     "Fewer units": "Weniger Einheiten",
     "More units": "Mehr Einheiten",
     "Yield (pieces, jars, litres …)": "Ausbeute (Stück, Gläser, Liter …)",
-    "piece|pieces": "Stück|Stück"
+    "piece|pieces": "Stück|Stück",
+    "Confirm servings": "Portionen bestätigen",
+    "«:servings» is right for this recipe. It no longer appears under «Check servings» until its servings change.": "«:servings» stimmt für dieses Rezept. Es erscheint nicht mehr unter «Portionen prüfen», bis sich die Portionen ändern.",
+    "The servings of the selected recipes are right. They no longer appear under «Check servings» until their servings change.": "Die Portionen der ausgewählten Rezepte stimmen. Sie erscheinen nicht mehr unter «Portionen prüfen», bis sich ihre Portionen ändern.",
+    "Servings confirmed": "Portionen bestätigt"
 }

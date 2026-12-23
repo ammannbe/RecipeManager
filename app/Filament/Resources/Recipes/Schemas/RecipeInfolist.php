@@ -40,6 +40,10 @@ class RecipeInfolist
                     ->numeric()
                     ->placeholder('-')
                     ->visible(fn (Recipe $record): bool => $record->isBatch()),
+                TextEntry::make('servings_checked_at')
+                    ->label(__('Servings confirmed'))
+                    ->dateTime()
+                    ->visible(fn (Recipe $record): bool => $record->servings_checked_at !== null),
                 TextEntry::make('complexity')
                     ->label(__('Complexity'))
                     ->badge(),

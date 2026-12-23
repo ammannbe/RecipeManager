@@ -6,6 +6,7 @@ use App\Enums\Complexity;
 use App\Enums\ServingsKind;
 use App\Filament\Resources\Recipes\Pages\ListRecipes;
 use App\Filament\Resources\Recipes\RecipeResource;
+use App\Filament\Resources\Recipes\RecipeServingsActions;
 use App\Filament\Resources\Recipes\RecipeTrashActions;
 use App\Http\Middleware\SetLocale;
 use App\Models\Author;
@@ -131,6 +132,7 @@ class RecipesTable
                 EditAction::make()
                     ->hidden(fn (Recipe $record): bool => $record->trashed()),
                 DeleteAction::make(),
+                RecipeServingsActions::confirmAction(),
                 RecipeTrashActions::restoreAction(),
                 RecipeTrashActions::restoreUnderAnotherNameAction(),
                 ForceDeleteAction::make()
@@ -138,6 +140,7 @@ class RecipesTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    RecipeServingsActions::confirmBulkAction(),
                     DeleteBulkAction::make()
                         ->authorizeIndividualRecords('delete')
                         ->hidden(fn (ListRecipes $livewire): bool => $livewire->activeTab === ListRecipes::TRASH_TAB),
