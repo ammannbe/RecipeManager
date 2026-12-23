@@ -79,6 +79,11 @@ class Servings
     public const REVIEW_REASONS = ['servings_missing', 'servings_one', 'servings_large', 'batch_type_as_portions', 'batch_without_unit', 'yield_without_unit'];
 
     /**
+     * Reasons recipes:audit-servings --proposals turns into kind changes for recipes:apply-servings.
+     */
+    public const KIND_REASONS = ['batch_type_as_portions', 'yield_type_as_portions'];
+
+    /**
      * Singular => plural of common units, so «2 Bleche» and «1 Portion» read naturally.
      * Other serving types are shown as entered.
      */
@@ -275,5 +280,45 @@ class Servings
     {
         return $recipe->servings_checked_at === null
             && array_intersect(self::reasons($recipe), self::REVIEW_REASONS) !== [];
+    }
+
+    /**
+     * The proposal for recipes:apply-servings that sets the kind a serving type implies (batch
+     * or yield), with every before value so it only applies to an unchanged recipe; null when
+     * the type implies nothing else.
+     *
+     * @return array{id: int, name: string, url: string, servings_before: int|float|null, servings_after: int|float|null, kind_before: string, kind_after: string, type_before: ?string, portions_per_batch_before: int|float|null, reason: string}|null
+     */
+    public static function kindProposal(Recipe $recipe): ?array
+    {
+        $kind = $recipe->servings_kind ?? ServingsKind::Portions;
+        $implied = self::kindForType($recipe->serving_type);
+
+        if ($kind !== ServingsKind::Portions || $implied === null) {
+            return null;
+        }
+
+        $servings = self::number($recipe->servings);
+
+        return [
+            'id' => $recipe->id,
+            'name' => $recipe->name,
+            'url' => route('recipes.show', $recipe),
+            'servings_before' => $servings,
+            'servings_after' => $servings,
+            'kind_before' => $kind->value,
+            'kind_after' => $implied->value,
+            'type_before' => $recipe->serving_type,
+            'portions_per_batch_before' => self::number($recipe->portions_per_batch),
+            'reason' => $implied === ServingsKind::Batch ? 'batch_type_as_portions' : 'yield_type_as_portions',
+        ];
+    }
+
+    /**
+     * 4.0 → 4, 1.5 stays (JSON and table output).
+     */
+    public static function number(?float $value): int|float|null
+    {
+        return $value === null ? null : (floor($value) === $value ? (int) $value : $value);
     }
 }

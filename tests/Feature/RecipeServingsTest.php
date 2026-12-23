@@ -483,4 +483,67 @@ class RecipeServingsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.servings_kind', 'yield');
     }
+
+    public function test_the_audit_writes_kind_proposals_that_apply_and_revert(): void
+    {
+        $cookies = $this->recipe(['name' => 'Guetzli', 'servings' => 46, 'serving_type' => 'Stück']);
+        $jam = $this->recipe(['name' => 'Konfitüre', 'servings' => 4, 'serving_type' => 'Gläser']);
+        $tray = $this->recipe(['name' => 'Brownies', 'servings' => 1, 'serving_type' => 'Blech']);
+        $soup = $this->recipe(['name' => 'Suppe', 'servings' => 4, 'serving_type' => 'Portionen']);
+        $done = $this->recipe(['name' => 'Schon', 'servings' => 24, 'serving_type' => 'Stück', 'servings_kind' => ServingsKind::Yield]);
+        $changed = $this->recipe(['name' => 'Geändert', 'servings' => 12, 'serving_type' => 'Stück']);
+        DB::table('recipes')->update(['servings_kind' => 'portions']);
+        DB::table('recipes')->where('id', $done->id)->update(['servings_kind' => 'yield']);
+
+        $file = sys_get_temp_dir().'/servings-kinds-'.uniqid().'.json';
+        $this->beforeApplicationDestroyed(fn () => @unlink($file));
+
+        $this->command('recipes:audit-servings', ['--reason' => ['yield_type_as_portions', 'batch_type_as_portions'], '--proposals' => $file])
+            ->expectsOutputToContain('4 kind proposal(s)')
+            ->assertSuccessful();
+
+        /** @var list<array<string, mixed>> $proposals */
+        $proposals = json_decode((string) file_get_contents($file), true);
+        $this->assertSame([$cookies->id, $jam->id, $tray->id, $changed->id], array_column($proposals, 'id'));
+        $this->assertSame(['yield', 'yield', 'batch', 'yield'], array_column($proposals, 'kind_after'));
+        $this->assertSame([
+            'id' => $cookies->id, 'name' => 'Guetzli', 'url' => route('recipes.show', $cookies), 'servings_before' => 46, 'servings_after' => 46,
+            'kind_before' => 'portions', 'kind_after' => 'yield', 'type_before' => 'Stück', 'portions_per_batch_before' => null,
+            'reason' => 'yield_type_as_portions',
+        ], $proposals[0]);
+
+        // Dry run: nothing changes.
+        $this->command('recipes:apply-servings', ['file' => $file, '--dry-run' => true])
+            ->expectsOutputToContain('4 would apply')
+            ->assertSuccessful();
+        $this->assertSame(ServingsKind::Portions, $cookies->fresh()->servings_kind);
+
+        // Changed after the review: skipped by the before check.
+        $changed->update(['serving_type' => 'Personen', 'servings_kind' => ServingsKind::Portions]);
+
+        $this->command('recipes:apply-servings', ['file' => $file])
+            ->expectsOutputToContain('3 applied')
+            ->assertSuccessful();
+
+        $this->assertSame(ServingsKind::Yield, $cookies->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Yield, $jam->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Batch, $tray->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Portions, $changed->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Portions, $soup->fresh()->servings_kind);
+        $this->assertNotContains($cookies->id, Recipe::query()->needsServingsReview()->pluck('id')->all());
+
+        $batch = (string) DB::table('recipe_servings_changes')->value('batch');
+        $this->command('recipes:apply-servings', ['--revert' => $batch])
+            ->expectsOutputToContain('3 reverted')
+            ->assertSuccessful();
+
+        $this->assertSame(ServingsKind::Portions, $cookies->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Portions, $tray->fresh()->servings_kind);
+
+        // The written file can be applied again after a revert, and an unknown kind is refused.
+        $bad = $this->proposalsFile([['id' => $soup->id, 'servings_before' => 4, 'servings_after' => 4, 'kind_after' => 'pieces']]);
+        $this->command('recipes:apply-servings', ['file' => $bad])
+            ->expectsOutputToContain('kind_after must be one of portions, batch, yield')
+            ->assertSuccessful();
+    }
 }
