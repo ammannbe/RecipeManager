@@ -48,6 +48,11 @@
     display: none !important;
 }
 
+/* Offline (resources/js/offline.js): links that need the server are dimmed */
+html.is-offline [data-online] {
+    opacity: 0.5;
+}
+
 /* Filament: reduce spacing in table column toggle items */
 @layer components {
     .fi-ta-col-manager-item {

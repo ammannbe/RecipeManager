@@ -59,7 +59,7 @@
                         </svg>
                     </button>
 
-                    <a href="{{ $accountLink['url'] }}" class="inline-flex h-9 items-center rounded-xl bg-violet-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 dark:bg-violet-500 dark:text-zinc-950 dark:hover:bg-violet-400">{{ $accountLink['label'] }}</a>
+                    <a href="{{ $accountLink['url'] }}" data-online class="inline-flex h-9 items-center rounded-xl bg-violet-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 dark:bg-violet-500 dark:text-zinc-950 dark:hover:bg-violet-400">{{ $accountLink['label'] }}</a>
                 </div>
             </div>
 
@@ -134,7 +134,9 @@
                 </button>
             </div>
 
-            <a href="{{ $accountLink['url'] }}" @click="close(false)" class="flex h-12 items-center justify-center rounded-xl bg-violet-700 px-4 text-base font-semibold text-white shadow-sm transition hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 dark:bg-violet-500 dark:text-zinc-950 dark:hover:bg-violet-400">{{ $accountLink['label'] }}</a>
+            <a href="{{ $accountLink['url'] }}" data-online @click="close(false)" class="flex h-12 items-center justify-center rounded-xl bg-violet-700 px-4 text-base font-semibold text-white shadow-sm transition hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 dark:bg-violet-500 dark:text-zinc-950 dark:hover:bg-violet-400">{{ $accountLink['label'] }}</a>
         </div>
     </div>
+
+    @include('partials.offline-notice')
 </header>

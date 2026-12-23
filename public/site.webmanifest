@@ -1,6 +1,9 @@
 {
+  "id": "/",
   "name": "Ammanns Best",
   "short_name": "Ammanns Best",
+  "start_url": "/",
+  "scope": "/",
   "icons": [
     {
       "src": "/web-app-manifest-192x192.png?v=ad7add8a",

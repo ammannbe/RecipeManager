@@ -1,4 +1,6 @@
-// Web Push only (RecipeManager is no PWA): registered from the profile (filament/push-toggle.blade.php).
+// Web Push handlers, imported by the service worker /sw.js (resources/js/service-worker.js, offline reading), which the
+// public pages and the profile (filament/push-toggle.blade.php) register. Devices that registered this file directly
+// before switch to /sw.js on their next visit (same scope, the push subscription stays).
 // Payload: WebPushMessage of the server (App\Notifications\AnnouncementPush). Same handlers as Chorelist.
 
 self.addEventListener('install', () => self.skipWaiting());

@@ -7,17 +7,26 @@ use App\Http\Controllers\CookbookInvitationController;
 use App\Http\Controllers\HouseholdInvitationController;
 use App\Http\Controllers\ImportPhotoController;
 use App\Http\Controllers\McpAuthorizationController;
+use App\Http\Controllers\OfflineController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\RecipeController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [RecipeController::class, 'index'])->name('recipes.index');
-Route::get('/season', [RecipeController::class, 'season'])->name('recipes.season');
-Route::get('/recipes/{recipe}', [RecipeController::class, 'show'])->name('recipes.show');
+// `offline:*` marks what the service worker may keep for offline reading (App\Support\Offline).
+Route::get('/', [RecipeController::class, 'index'])->middleware('offline:page')->name('recipes.index');
+Route::get('/season', [RecipeController::class, 'season'])->middleware('offline:page')->name('recipes.season');
+Route::get('/recipes/{recipe}', [RecipeController::class, 'show'])->middleware('offline:page')->name('recipes.show');
 Route::get('/recipes/{recipe}/photos/{filename}', [RecipeController::class, 'photo'])
+    ->middleware('offline:photo')
     ->name('recipes.photo');
+
+// Offline reading and push notifications: the service worker (no session, no cookies), its fallback page and the
+// recipes a signed-in user's device keeps up to date.
+Route::get('/sw.js', [OfflineController::class, 'serviceWorker'])->withoutMiddleware('web')->name('offline.worker');
+Route::get('/offline', [OfflineController::class, 'page'])->name('offline.page');
+Route::get('/offline/recipes', [OfflineController::class, 'recipes'])->middleware('throttle:20,1')->name('offline.recipes');
 
 // The AI photo of the import wizard, before the recipe exists.
 Route::get('/import-photos/{filename}', ImportPhotoController::class)

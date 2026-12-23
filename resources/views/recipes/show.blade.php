@@ -13,6 +13,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{ $recipe->name }} - {{ config('app.name') }}</title>
     @include('partials.favicon')
+    @include('partials.offline-meta')
     <link rel="canonical" href="{{ $shareUrl }}">
     @include('partials.meta', [
         'title' => $recipe->name,
@@ -55,6 +56,7 @@
                 @if (user() && (user()->isAdmin() || user()->author_id === $recipe->author_id))
                     <a
                         href="{{ \App\Filament\Resources\Recipes\RecipeResource::getUrl('edit', ['record' => $recipe]) }}"
+                        data-online
                         class="inline-flex min-h-11 items-center rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 shadow-sm transition hover:border-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 print:hidden"
                     >
                         {{ __('Edit') }}

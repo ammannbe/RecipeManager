@@ -21,6 +21,7 @@ Written with the PHP Framework [Laravel](https://laravel.com/).
 -   **Calculate servings** - Calculate servings directly in the recipe on the fly.
 -   **Reuse recipe properties** - ..like author, category, tags, ingredients, units and more.
 -   **News from a central AccountManager** - Announcements as bell and "News", banner, Web Push and e-mail (with consent, optional, `ANNOUNCEMENTS_DRIVER=account-manager`, see `AGENTS.md`).
+-   **Offline reading** - Install it on the home screen; your recipes and those of your cookbooks stay readable without a connection (`OFFLINE_ENABLED`, see `AGENTS.md`).
 -   **German and English** - Switch the language at any time.
 
 ## What features are planned?
