@@ -60,7 +60,9 @@ class RecipeServingsTest extends TestCase
         $this->assertSame(ServingsKind::Portions, $this->recipe(['serving_type' => 'Stück'])->fresh()->servings_kind);
         $this->assertSame(ServingsKind::Portions, (new Recipe)->servings_kind);
         $this->assertSame(ServingsKind::Batch, Servings::kindForType('Springform'));
-        $this->assertNull(Servings::kindForType('Stück'));
+        // Since the yield kind (2026-12) pieces imply a yield; portions imply nothing.
+        $this->assertSame(ServingsKind::Yield, Servings::kindForType('Stück'));
+        $this->assertNull(Servings::kindForType('Portionen'));
     }
 
     public function test_half_portions_are_stored(): void
@@ -335,5 +337,67 @@ class RecipeServingsTest extends TestCase
         file_put_contents($file, '{"id": 1}');
         $this->command('recipes:apply-servings', ['file' => $file])->assertFailed();
         unlink($file);
+    }
+
+    public function test_yield_units_are_recognized_apart_from_batch_and_portion_units(): void
+    {
+        foreach (['Stück', 'stk.', 'Stücke', 'Gläser', 'Gläser (à 250g)', 'Glas', 'Tafeln', 'Tafel', 'Liter', 'l', 'dl', 'Flaschen', 'Brötchen', 'Guetzli', 'Säckli à 20 Stk.', 'kg'] as $type) {
+            $this->assertTrue(Servings::isYieldType($type), $type);
+            $this->assertSame(ServingsKind::Yield, Servings::kindForType($type), $type);
+        }
+
+        // Batch units stay batches (Brot, Zopf, Laib …), portions and persons stay portions.
+        foreach (['Blech', 'Brote', 'Zopf', 'Laib', 'Stück (1 Blech)', 'Portionen', 'Personen', 'Portionen à 200 g', 'Pfannkuchen', '', null] as $type) {
+            $this->assertFalse(Servings::isYieldType($type), (string) $type);
+        }
+
+        $this->assertSame(ServingsKind::Batch, Servings::kindForType('Brote'));
+        $this->assertNull(Servings::kindForType('Personen'));
+    }
+
+    public function test_a_type_change_implies_the_kind_without_overriding_a_kind_chosen_by_hand(): void
+    {
+        $this->assertSame(ServingsKind::Yield, Servings::kindAfterTypeChange('Gläser', ServingsKind::Portions));
+        $this->assertSame(ServingsKind::Yield, Servings::kindAfterTypeChange('Gläser', null));
+        $this->assertSame(ServingsKind::Batch, Servings::kindAfterTypeChange('Gläser', ServingsKind::Batch));
+        $this->assertSame(ServingsKind::Batch, Servings::kindAfterTypeChange('Blech', ServingsKind::Yield));
+        $this->assertSame(ServingsKind::Yield, Servings::kindAfterTypeChange('Portionen', ServingsKind::Yield));
+        $this->assertNull(Servings::kindAfterTypeChange('Portionen', null));
+    }
+
+    public function test_yield_labels_and_kind(): void
+    {
+        app()->setLocale('de');
+        $cookies = $this->recipe(['servings' => 46, 'serving_type' => 'Stück', 'servings_kind' => ServingsKind::Yield]);
+
+        $this->assertTrue($cookies->isYield());
+        $this->assertFalse(ServingsKind::Yield->scalesWithPersons());
+        $this->assertFalse(ServingsKind::Batch->scalesWithPersons());
+        $this->assertTrue(ServingsKind::Portions->scalesWithPersons());
+        $this->assertSame('46 Stück', Servings::label($cookies, locale: 'de-CH'));
+        $this->assertSame('Tafeln', Servings::unitLabel('Tafel', ServingsKind::Yield, 2));
+        $this->assertSame('Stück', Servings::unitLabel(null, ServingsKind::Yield, 4));
+    }
+
+    public function test_the_api_sends_the_yield_kind_and_keeps_the_scaling(): void
+    {
+        Passport::actingAs(User::factory()->create());
+        $food = Food::factory()->create(['name' => 'Mehl']);
+        $cookies = $this->recipe(['name' => 'Guetzli', 'servings' => 46, 'serving_type' => 'Stück', 'servings_kind' => ServingsKind::Yield]);
+        Ingredient::factory()->create(['recipe_id' => $cookies->id, 'ingredient_group_id' => null, 'ingredient_id' => null, 'food_id' => $food->id, 'amount' => 300, 'amount_max' => null, 'unit_id' => null]);
+
+        // Unchanged contract: ?servings= scales by wanted ÷ servings (a consumer asks for a multiple).
+        $this->getJson('/api/recipes/'.$cookies->id.'?servings=92')
+            ->assertOk()
+            ->assertJsonPath('data.servings', 92)
+            ->assertJsonPath('data.original_servings', 46)
+            ->assertJsonPath('data.servings_unit', 'Stück')
+            ->assertJsonPath('data.servings_kind', 'yield')
+            ->assertJsonPath('data.portions_per_batch', null)
+            ->assertJsonPath('data.ingredients.0.amount', 600);
+
+        $this->postJson('/api/recipes/search', ['food_ids' => [$food->id]])
+            ->assertOk()
+            ->assertJsonPath('data.0.servings_kind', 'yield');
     }
 }

@@ -521,5 +521,7 @@
     "batch|batches": "Rezeptmenge|Rezeptmengen",
     "for": "für",
     "Fewer units": "Weniger Einheiten",
-    "More units": "Mehr Einheiten"
+    "More units": "Mehr Einheiten",
+    "Yield (pieces, jars, litres …)": "Ausbeute (Stück, Gläser, Liter …)",
+    "piece|pieces": "Stück|Stück"
 }

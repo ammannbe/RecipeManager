@@ -81,7 +81,8 @@ class RecipePresenter
 
     /**
      * Additive servings fields (see AGENTS.md "Servings"): `servings_unit` (= serving_type),
-     * `servings_kind` (portions|batch) and `portions_per_batch` (portions one batch unit feeds).
+     * `servings_kind` (portions|batch|yield; `yield` = pieces, jars, litres … one batch makes, never
+     * scaled by persons) and `portions_per_batch` (portions one batch unit feeds).
      *
      * @return array{servings_unit: ?string, servings_kind: string, portions_per_batch: int|float|null}
      */

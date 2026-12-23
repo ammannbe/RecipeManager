@@ -61,6 +61,14 @@ class Recipe extends Model
     }
 
     /**
+     * Pieces, jars, bars, litres … one batch makes: never scaled by the number of persons.
+     */
+    public function isYield(): bool
+    {
+        return $this->servings_kind === ServingsKind::Yield;
+    }
+
+    /**
      * Recipes whose servings need a human look (the «Check servings» filter): no servings,
      * portions recipes with 1 or less, 20 or more, or a kind that does not fit the serving type.
      * Mirrors the first reasons of Servings::reasons().

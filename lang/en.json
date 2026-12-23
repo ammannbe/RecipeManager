@@ -521,5 +521,7 @@
     "batch|batches": "batch|batches",
     "for": "for",
     "Fewer units": "Fewer units",
-    "More units": "More units"
+    "More units": "More units",
+    "Yield (pieces, jars, litres …)": "Yield (pieces, jars, litres …)",
+    "piece|pieces": "piece|pieces"
 }
