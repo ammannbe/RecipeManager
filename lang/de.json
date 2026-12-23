@@ -546,5 +546,16 @@
     "Unknown serving type «:type». Use \"serving_unit\" with one of: :values (maybe \":unit\").": "Unbekannte Portionsart «:type». Verwende \"serving_unit\" mit einem von: :values (vielleicht \":unit\").",
     "Unknown serving type «:type». Use \"serving_unit\" with one of: :values.": "Unbekannte Portionsart «:type». Verwende \"serving_unit\" mit einem von: :values.",
     "The servings kind \":kind\" does not fit the serving unit \":unit\" (:expected). Leave the kind out, it follows the unit.": "Die Art der Menge \":kind\" passt nicht zur Einheit \":unit\" (:expected). Lass die Art weg, sie folgt der Einheit.",
-    "The servings kind \":kind\" needs a serving unit (\"serving_unit\") of that kind.": "Die Art der Menge \":kind\" braucht eine Einheit (\"serving_unit\") dieser Art."
+    "The servings kind \":kind\" needs a serving unit (\"serving_unit\") of that kind.": "Die Art der Menge \":kind\" braucht eine Einheit (\"serving_unit\") dieser Art.",
+    "Cooking": "Kochen",
+    "Waiting time": "Wartezeit",
+    "Total": "Total",
+    "Preparation time (total)": "Zubereitungszeit (Total)",
+    "min": "Min.",
+    "Active preparation: washing, cutting, mixing.": "Aktiv vorbereiten: waschen, schneiden, mischen.",
+    "Active cooking or baking at the stove.": "Aktiv kochen oder backen am Herd.",
+    "Rest, bake unattended, chill, marinate.": "Ruhen, unbeaufsichtigt backen, kühlen, marinieren.",
+    "Empty: the sum of preparation, cooking and waiting time. Change it when phases overlap.": "Leer: Summe aus Vorbereiten, Kochen und Wartezeit. Anpassen, wenn Phasen gleichzeitig laufen.",
+    "The parts add up to :total; a total above 23:59 is shown from the parts.": "Die Teile ergeben :total; ein Total über 23:59 wird aus den Teilen angezeigt.",
+    "Prep time": "Vorbereiten"
 }
