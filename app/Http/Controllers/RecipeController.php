@@ -10,6 +10,7 @@ use App\Models\Food;
 use App\Models\Recipe;
 use App\Models\Tag;
 use App\Services\Document;
+use App\Services\RecipeTimes;
 use App\Services\Season;
 use App\Services\Servings;
 use App\Services\UnitConverter;
@@ -310,15 +311,10 @@ class RecipeController extends Controller
             $parts[] = $servings;
         }
 
-        if ($recipe->preparation_time) {
-            $hours = (int) $recipe->preparation_time->format('G');
-            $minutes = (int) $recipe->preparation_time->format('i');
+        $total = RecipeTimes::format(RecipeTimes::totalMinutes($recipe));
 
-            $parts[] = match (true) {
-                $hours === 0 => __(':minutes min', ['minutes' => $minutes]),
-                $minutes === 0 => __(':hours h', ['hours' => $hours]),
-                default => __(':hours h :minutes min', ['hours' => $hours, 'minutes' => $minutes]),
-            };
+        if ($total !== null) {
+            $parts[] = $total;
         }
 
         return implode(' · ', $parts);
