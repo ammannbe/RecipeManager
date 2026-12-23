@@ -6,6 +6,7 @@ use App\Enums\ServingsKind;
 use App\Models\Ingredient;
 use App\Models\IngredientGroup;
 use App\Models\Recipe;
+use App\Services\RecipeTimes;
 use App\Services\Servings;
 use App\Services\UnitConverter;
 use Illuminate\Support\Number;
@@ -34,6 +35,7 @@ class RecipePresenter
             'serving_type' => Servings::typeText($recipe),
             ...$this->servingsMeta($recipe),
             'preparation_time' => $recipe->preparation_time?->format('H:i'),
+            ...$this->timesMeta($recipe),
             'matched_food_ids' => $matchedFoodIds,
             'food_ids' => $foodIds,
         ];
@@ -76,7 +78,25 @@ class RecipePresenter
             'original_servings' => $this->number($originalServings),
             'serving_type' => Servings::typeText($recipe),
             ...$this->servingsMeta($recipe),
+            ...$this->timesMeta($recipe),
             'ingredients' => $ingredients,
+        ];
+    }
+
+    /**
+     * Additive time fields (see AGENTS.md "Times"): active preparation, active cooking and waiting
+     * time in minutes (null when not set) and `total_minutes` (the total `preparation_time`, or the
+     * sum of the parts, also above 24 hours; null without any time).
+     *
+     * @return array{prep_minutes: ?int, cook_minutes: ?int, wait_minutes: ?int, total_minutes: ?int}
+     */
+    public function timesMeta(Recipe $recipe): array
+    {
+        return [
+            'prep_minutes' => $recipe->prep_minutes,
+            'cook_minutes' => $recipe->cook_minutes,
+            'wait_minutes' => $recipe->wait_minutes,
+            'total_minutes' => RecipeTimes::totalMinutes($recipe),
         ];
     }
 

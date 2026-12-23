@@ -10,6 +10,7 @@ use App\Models\Cookbook;
 use App\Models\Recipe;
 use App\Models\Tag;
 use App\Services\RecipeImport\RecipeJsonSchema;
+use App\Services\RecipeTimes;
 use App\Services\SwissSpelling;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Str;
@@ -21,7 +22,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 
 #[Name('update-recipe')]
-#[Description('Changes a recipe the user may edit: name, category, cookbook, servings (amount, unit from the fixed list; the kind follows the unit), complexity, preparation time, preparation steps (Markdown), tags, source and visibility. Only the given fields change. Ingredients are changed on the recipe page in the app (see edit_url).')]
+#[Description('Changes a recipe the user may edit: name, category, cookbook, servings (amount, unit from the fixed list; the kind follows the unit), complexity, times (preparation, cooking, waiting in minutes; total), preparation steps (Markdown), tags, source and visibility. Only the given fields change. Ingredients are changed on the recipe page in the app (see edit_url).')]
 #[IsIdempotent]
 class UpdateRecipeTool extends RecipeTool
 {
@@ -44,6 +45,9 @@ class UpdateRecipeTool extends RecipeTool
             'servings_kind' => ['sometimes', Rule::enum(ServingsKind::class)],
             'complexity' => ['sometimes', 'string', 'in:'.implode(',', RecipeJsonSchema::complexities())],
             'preparation_time' => ['sometimes', 'nullable', 'date_format:H:i'],
+            'prep_minutes' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:'.RecipeTimes::MAX_MINUTES],
+            'cook_minutes' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:'.RecipeTimes::MAX_MINUTES],
+            'wait_minutes' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:'.RecipeTimes::MAX_MINUTES],
             'instructions' => ['sometimes', 'string'],
             'tags' => ['sometimes', 'array'],
             'tags.*' => ['string', 'max:'.RecipeJsonSchema::MAX_TAG_NAME],
@@ -69,7 +73,7 @@ class UpdateRecipeTool extends RecipeTool
             return Response::error('No recipe with this id that you may edit.');
         }
 
-        $attributes = collect($data)->only(['name', 'servings', 'complexity', 'preparation_time', 'source', 'is_public'])->all();
+        $attributes = collect($data)->only(['name', 'servings', 'complexity', 'preparation_time', 'prep_minutes', 'cook_minutes', 'wait_minutes', 'source', 'is_public'])->all();
 
         // The unit from the fixed list (older clients: an exact synonym as serving_type text); it sets the kind.
         $unit = isset($data['serving_unit']) ? ServingUnit::from($data['serving_unit']) : null;
@@ -168,7 +172,10 @@ class UpdateRecipeTool extends RecipeTool
             'serving_type' => $schema->string()->description('Deprecated: the unit as German text; only exact labels of serving_units ("Stück", "Gläser", "Personen" …) are accepted.'),
             'servings_kind' => $schema->string()->enum(array_column(ServingsKind::cases(), 'value'))->description('Normally omitted: follows serving_unit and must agree with it.'),
             'complexity' => $schema->string()->enum(RecipeJsonSchema::complexities()),
-            'preparation_time' => $schema->string()->description('Total time as HH:MM.'),
+            'preparation_time' => $schema->string()->description('Total time as HH:MM (max. 23:59). Omitted or null: the sum of the parts.'),
+            'prep_minutes' => $schema->integer()->description('Active preparation time in minutes (washing, cutting, mixing).'),
+            'cook_minutes' => $schema->integer()->description('Active cooking or baking time in minutes.'),
+            'wait_minutes' => $schema->integer()->description('Waiting time in minutes: rest, bake unattended, chill, rise, marinate.'),
             'instructions' => $schema->string()->description('All preparation steps as Markdown (numbered list); replaces the old ones.'),
             'tags' => $schema->array()->items($schema->string())->description('Existing tag names; replaces the old ones.'),
             'source' => $schema->string(),
