@@ -7,6 +7,7 @@ use App\Ai\RecipeAssistant;
 use App\Enums\Complexity;
 use App\Enums\PhotoAiMark;
 use App\Enums\ServingsKind;
+use App\Enums\ServingUnit;
 use App\Filament\Resources\Recipes\RecipeResource;
 use App\Models\Author;
 use App\Models\Category;
@@ -48,11 +49,38 @@ use Illuminate\Database\Eloquent\Builder;
 class RecipeForm
 {
     /**
-     * The kind select's state is the enum when filled from a record, a string after a change.
+     * The kind follows the selected unit; a recipe without one yet (legacy text) keeps its kind.
      */
-    private static function isBatch(mixed $kind): bool
+    private static function kind(Get $get, ?Recipe $record): ServingsKind
     {
-        return ServingsKind::fromState($kind) === ServingsKind::Batch;
+        return ServingUnit::fromState($get('serving_unit'))?->kind()
+            ?? $record->servings_kind
+            ?? ServingsKind::Portions;
+    }
+
+    /**
+     * What the selected unit means for scaling, plus the legacy text of a recipe without a unit
+     * (kept until the backfill) with the unit it would map to.
+     */
+    private static function unitHelp(Get $get, ?Recipe $record): string
+    {
+        $help = match (self::kind($get, $record)) {
+            ServingsKind::Batch => __('Whole units: scaled in whole units only (1, 2, 3 …).'),
+            ServingsKind::Yield => __('Yield: what one batch makes, never scaled by persons, only as a multiple of the recipe.'),
+            ServingsKind::Portions => __('Portions: scaled by the number of persons.'),
+        };
+
+        $legacy = $record !== null && $record->serving_unit === null ? trim((string) $record->serving_type) : '';
+
+        if ($legacy === '') {
+            return $help;
+        }
+
+        $proposal = ServingUnit::fromTextLoosely($legacy);
+
+        return $help.' '.($proposal !== null
+            ? __('Previously: «:text» (suggestion: :unit).', ['text' => $legacy, 'unit' => $proposal[0]->optionLabel()])
+            : __('Previously: «:text» (no matching unit, please choose).', ['text' => $legacy]));
     }
 
     /**
@@ -509,8 +537,8 @@ class RecipeForm
                     ->maxLength(255)
                     ->nullable(),
                 TextInput::make('servings')
-                    ->label(fn (Get $get): string => ServingsKind::fromState($get('servings_kind')) === ServingsKind::Yield ? __('Yield') : __('Servings'))
-                    ->helperText(fn (Get $get): string => match (ServingsKind::fromState($get('servings_kind'))) {
+                    ->label(fn (Get $get, ?Recipe $record): string => self::kind($get, $record) === ServingsKind::Yield ? __('Yield') : __('Servings'))
+                    ->helperText(fn (Get $get, ?Recipe $record): string => match (self::kind($get, $record)) {
                         ServingsKind::Batch => __('Number of units, e.g. 1 tray.'),
                         ServingsKind::Yield => __('What the recipe makes, e.g. 24 (Stück) or 4 (Gläser).'),
                         default => __('Number of portions. Half portions are allowed.'),
@@ -520,29 +548,17 @@ class RecipeForm
                     ->maxValue(Servings::MAX_SERVINGS)
                     ->step(0.5)
                     ->nullable(),
-                TextInput::make('serving_type')
-                    ->label(__('Serving type'))
-                    ->helperText(__('Optional, e.g. Portionen, Stück, Gläser, Blech.'))
-                    ->datalist(Servings::typeSuggestions())
-                    ->maxLength(RecipeJsonSchema::MAX_SERVING_TYPE)
-                    ->live(onBlur: true)
-                    ->afterStateUpdated(function (Get $get, Set $set, ?string $state): void {
-                        // Blech, Springform … make a batch recipe; Stück, Gläser, Liter … a yield.
-                        $kind = Servings::kindAfterTypeChange($state, ServingsKind::fromState($get('servings_kind')));
-
-                        if ($kind !== null) {
-                            $set('servings_kind', $kind->value);
-                        }
-                    })
-                    ->nullable(),
-                Select::make('servings_kind')
-                    ->label(__('Kind of servings'))
-                    ->helperText(__('Portions are scaled by the number of persons. Whole units (tray, springform, loaf …) only in whole units. A yield (Stück, Gläser, Liter …) is never scaled by persons, only as a multiple of the recipe.'))
-                    ->options(ServingsKind::options())
-                    ->default(ServingsKind::Portions->value)
-                    ->selectablePlaceholder(false)
-                    ->required()
-                    ->live(),
+                // A fixed list (no free text): the unit sets the kind and with it the scaling.
+                Select::make('serving_unit')
+                    ->label(__('Serving unit'))
+                    ->options(ServingUnit::groupedOptions())
+                    ->default(ServingUnit::Portion->value)
+                    ->native(false)
+                    // Legacy recipes (free text, no unit yet) stay savable until the reviewed backfill;
+                    // once chosen the unit cannot be emptied again.
+                    ->required(fn (?Recipe $record): bool => $record === null || $record->serving_unit !== null)
+                    ->live()
+                    ->helperText(fn (Get $get, ?Recipe $record): string => self::unitHelp($get, $record)),
                 TextInput::make('portions_per_batch')
                     ->label(__('Portions per unit'))
                     ->helperText(__('How many people one unit feeds, e.g. 12 pieces per tray.'))
@@ -551,7 +567,7 @@ class RecipeForm
                     ->maxValue(Servings::MAX_SERVINGS)
                     ->step(0.5)
                     ->nullable()
-                    ->visible(fn (Get $get): bool => self::isBatch($get('servings_kind'))),
+                    ->visible(fn (Get $get, ?Recipe $record): bool => self::kind($get, $record) === ServingsKind::Batch),
                 Select::make('complexity')
                     ->label(__('Complexity'))
                     ->required()
