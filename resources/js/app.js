@@ -1,4 +1,5 @@
 import Alpine from 'alpinejs';
+import cookingMode from './cooking-mode';
 
 window.Alpine = Alpine;
 
@@ -223,15 +224,16 @@ function storedUnitMode() {
 // litres … one batch makes (servings kind `yield`), never per person: stepped as a multiple of the
 // recipe (×½, ×1, ×2 …). units: [singular, plural] of the serving unit, perUnit: portions one batch
 // unit feeds, portions: [singular, plural] of «Portion».
-Alpine.data('recipeServings', ({ initial, batch = false, fixedYield = false, units = null, perUnit = null, portions = null, modes = ['original'], systems = {} }) => ({
+// start: servings to begin with (the cooking mode takes the amount chosen on the recipe page).
+Alpine.data('recipeServings', ({ initial, start = null, batch = false, fixedYield = false, units = null, perUnit = null, portions = null, modes = ['original'], systems = {} }) => ({
     baseServings: initial,
-    servings: initial,
+    servings: start ?? initial,
     batch,
     fixedYield,
     units,
     perUnit,
     portions,
-    changed: false,
+    changed: start !== null && start !== initial,
     // 'original', 'metric' (g/kg or ml/dl/l), 'volume' (ml/dl/l) or a cup mode ('cups', 'cups_us'),
     // chosen in the select and remembered in the browser. Only modes that change something are offered.
     mode: modes.includes(storedUnitMode()) ? storedUnitMode() : 'original',
@@ -580,5 +582,7 @@ Alpine.data('stickyWhenFits', () => ({
         update();
     },
 }));
+
+Alpine.data('cookingMode', cookingMode);
 
 Alpine.start();

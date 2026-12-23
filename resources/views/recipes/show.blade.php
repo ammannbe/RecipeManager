@@ -209,6 +209,24 @@
                     @endif
                 </div>
 
+                {{-- Cooking mode, with the servings chosen here. --}}
+                @if ($recipe->exists)
+                    <div class="pt-1 print:hidden">
+                        <a
+                            href="{{ route('recipes.cook', $recipe) }}"
+                            :href="@js(route('recipes.cook', $recipe)) + (changed ? '?servings=' + servings : '')"
+                            class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-violet-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 dark:bg-violet-500 dark:text-zinc-950 dark:hover:bg-violet-400"
+                            data-cooking-mode-link
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-5 w-5">
+                                <path d="M4 11h16v2a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7v-2Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                                <path d="M2 11h20M9 4c0 1.5 1 1.5 1 3M14 4c0 1.5 1 1.5 1 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                            </svg>
+                            {{ __('Start cooking mode') }}
+                        </a>
+                    </div>
+                @endif
+
                 @if ($recipe->tags->isNotEmpty())
                     <div class="flex flex-wrap items-center gap-1.5">
                         @foreach ($recipe->tags as $tag)
@@ -344,41 +362,7 @@
                     <div class="mb-3 flex items-center justify-between gap-3">
                         <h2 class="text-[1.1rem] font-semibold leading-tight text-zinc-900 dark:text-zinc-100">{{ __('Ingredients') }}</h2>
 
-                        @if (count($unitModes ?? []) > 1)
-                            @php($modeLabels = [
-                                'original' => [__('Original'), __('Show amounts as entered')],
-                                'metric' => [__('Metric'), __('Show amounts in g/kg or ml/dl/l')],
-                                'volume' => [__('Volume'), __('Show amounts in ml/dl/l, weights too where the density is known')],
-                                'cups' => [__('Cups/EL/TL'), __('Show amounts in cups (2 dl), tablespoons and teaspoons')],
-                                'cups_us' => [__('Cups (US)'), __('Show amounts in US cups (2.4 dl), tablespoons and teaspoons')],
-                            ])
-
-                            <label
-                                class="relative inline-flex items-center gap-1.5 rounded-full border py-1 pl-2.5 pr-1.5 text-xs font-semibold leading-none transition focus-within:ring-2 focus-within:ring-violet-500/40"
-                                :class="converted
-                                    ? 'border-violet-600 bg-violet-600 text-white hover:bg-violet-700 dark:border-violet-500 dark:bg-violet-500'
-                                    : 'border-zinc-300 text-zinc-700 hover:border-violet-600 hover:text-violet-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-violet-500 dark:hover:text-violet-400'"
-                                title="{{ __('Convert') }}"
-                            >
-                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
-                                    <path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                                </svg>
-                                <span class="sr-only">{{ __('Convert') }}</span>
-                                <select
-                                    class="cursor-pointer appearance-none bg-transparent pr-4 leading-none focus:outline-none"
-                                    :value="mode"
-                                    @change="setMode($event.target.value)"
-                                    data-convert-units
-                                >
-                                    @foreach ($unitModes as $unitMode)
-                                        <option value="{{ $unitMode }}" title="{{ $modeLabels[$unitMode][1] }}" class="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">{{ $modeLabels[$unitMode][0] }}</option>
-                                    @endforeach
-                                </select>
-                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="pointer-events-none absolute right-1.5 h-3 w-3">
-                                    <path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-                                </svg>
-                            </label>
-                        @endif
+                        @include('recipes.partials.unit-mode-select')
                     </div>
 
                     <div
