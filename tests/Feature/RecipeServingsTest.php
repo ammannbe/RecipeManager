@@ -60,7 +60,9 @@ class RecipeServingsTest extends TestCase
         $this->assertSame(ServingsKind::Portions, $this->recipe(['serving_type' => 'Stück'])->fresh()->servings_kind);
         $this->assertSame(ServingsKind::Portions, (new Recipe)->servings_kind);
         $this->assertSame(ServingsKind::Batch, Servings::kindForType('Springform'));
-        $this->assertNull(Servings::kindForType('Stück'));
+        // Since the yield kind (2026-12) pieces imply a yield; portions imply nothing.
+        $this->assertSame(ServingsKind::Yield, Servings::kindForType('Stück'));
+        $this->assertNull(Servings::kindForType('Portionen'));
     }
 
     public function test_half_portions_are_stored(): void
@@ -102,7 +104,7 @@ class RecipeServingsTest extends TestCase
         $this->assertSame([], Servings::reasons($tray));
         $this->assertSame(['servings_one'], Servings::reasons($one));
         $this->assertSame(['servings_missing'], Servings::reasons($missing));
-        $this->assertSame(['servings_large'], Servings::reasons($hundred));
+        $this->assertSame(['servings_large', 'yield_type_as_portions'], Servings::reasons($hundred));
         $this->assertSame(['batch_type_as_portions'], Servings::reasons($mismatch));
         $this->assertSame(['batch_without_unit', 'batch_without_portions'], Servings::reasons($batchWithoutUnit));
     }
@@ -335,5 +337,259 @@ class RecipeServingsTest extends TestCase
         file_put_contents($file, '{"id": 1}');
         $this->command('recipes:apply-servings', ['file' => $file])->assertFailed();
         unlink($file);
+    }
+
+    public function test_yield_units_are_recognized_apart_from_batch_and_portion_units(): void
+    {
+        foreach (['Stück', 'stk.', 'Stücke', 'Gläser', 'Gläser (à 250g)', 'Glas', 'Tafeln', 'Tafel', 'Liter', 'l', 'dl', 'Flaschen', 'Brötchen', 'Guetzli', 'Säckli à 20 Stk.', 'kg'] as $type) {
+            $this->assertTrue(Servings::isYieldType($type), $type);
+            $this->assertSame(ServingsKind::Yield, Servings::kindForType($type), $type);
+        }
+
+        // Batch units stay batches (Brot, Zopf, Laib …), portions and persons stay portions.
+        foreach (['Blech', 'Brote', 'Zopf', 'Laib', 'Stück (1 Blech)', 'Portionen', 'Personen', 'Portionen à 200 g', 'Pfannkuchen', '', null] as $type) {
+            $this->assertFalse(Servings::isYieldType($type), (string) $type);
+        }
+
+        $this->assertSame(ServingsKind::Batch, Servings::kindForType('Brote'));
+        $this->assertNull(Servings::kindForType('Personen'));
+    }
+
+    public function test_a_type_change_implies_the_kind_without_overriding_a_kind_chosen_by_hand(): void
+    {
+        $this->assertSame(ServingsKind::Yield, Servings::kindAfterTypeChange('Gläser', ServingsKind::Portions));
+        $this->assertSame(ServingsKind::Yield, Servings::kindAfterTypeChange('Gläser', null));
+        $this->assertSame(ServingsKind::Batch, Servings::kindAfterTypeChange('Gläser', ServingsKind::Batch));
+        $this->assertSame(ServingsKind::Batch, Servings::kindAfterTypeChange('Blech', ServingsKind::Yield));
+        $this->assertSame(ServingsKind::Yield, Servings::kindAfterTypeChange('Portionen', ServingsKind::Yield));
+        $this->assertNull(Servings::kindAfterTypeChange('Portionen', null));
+    }
+
+    public function test_yield_labels_and_kind(): void
+    {
+        app()->setLocale('de');
+        $cookies = $this->recipe(['servings' => 46, 'serving_type' => 'Stück', 'servings_kind' => ServingsKind::Yield]);
+
+        $this->assertTrue($cookies->isYield());
+        $this->assertFalse(ServingsKind::Yield->scalesWithPersons());
+        $this->assertFalse(ServingsKind::Batch->scalesWithPersons());
+        $this->assertTrue(ServingsKind::Portions->scalesWithPersons());
+        $this->assertSame('46 Stück', Servings::label($cookies, locale: 'de-CH'));
+        $this->assertSame('Tafeln', Servings::unitLabel('Tafel', ServingsKind::Yield, 2));
+        $this->assertSame('Stück', Servings::unitLabel(null, ServingsKind::Yield, 4));
+    }
+
+    public function test_the_review_filter_skips_yields_and_confirmed_recipes(): void
+    {
+        $cookies = $this->recipe(['servings' => 46, 'serving_type' => 'Stück', 'servings_kind' => ServingsKind::Yield]);
+        $cookiesAsPortions = $this->recipe(['servings' => 46, 'serving_type' => 'Stück']);
+        $buffet = $this->recipe(['servings' => 30, 'serving_type' => 'Portionen']);
+        $yieldWithoutUnit = $this->recipe(['servings' => 4, 'serving_type' => null, 'servings_kind' => ServingsKind::Yield]);
+        $yieldPerPerson = $this->recipe(['servings' => 4, 'serving_type' => 'Personen', 'servings_kind' => ServingsKind::Yield]);
+        $jam = $this->recipe(['servings' => 4, 'serving_type' => 'Gläser', 'servings_kind' => ServingsKind::Yield]);
+        $missingYield = $this->recipe(['servings' => null, 'serving_type' => 'Stück', 'servings_kind' => ServingsKind::Yield]);
+
+        $flagged = fn (): array => Recipe::query()->needsServingsReview()->pluck('id')->sort()->values()->all();
+        $expected = [$cookiesAsPortions->id, $buffet->id, $yieldWithoutUnit->id, $yieldPerPerson->id, $missingYield->id];
+
+        $this->assertSame($expected, $flagged());
+        $this->assertSame([], Servings::reasons($cookies));
+        $this->assertSame([], Servings::reasons($jam));
+        $this->assertSame(['yield_without_unit'], Servings::reasons($yieldWithoutUnit));
+        $this->assertSame(['yield_without_unit'], Servings::reasons($yieldPerPerson));
+
+        // The PHP mirror agrees with the query for every recipe.
+        foreach (Recipe::all() as $recipe) {
+            $this->assertSame(in_array($recipe->id, $expected, true), Servings::needsReview($recipe), $recipe->name);
+        }
+
+        // Confirmed: gone until the servings change; saveQuietly() (apply-servings) keeps it.
+        $buffet->forceFill(['servings_checked_at' => now()])->save();
+        $this->assertNotContains($buffet->id, $flagged());
+        $this->assertFalse(Servings::needsReview($buffet->fresh()));
+
+        $buffet->update(['name' => 'Buffet']);
+        $this->assertNotNull($buffet->fresh()->servings_checked_at);
+
+        $buffet->forceFill(['servings' => 40])->saveQuietly();
+        $this->assertNotNull($buffet->fresh()->servings_checked_at);
+
+        $buffet->update(['servings' => 32]);
+        $this->assertNull($buffet->fresh()->servings_checked_at);
+        $this->assertContains($buffet->id, $flagged());
+    }
+
+    public function test_the_list_confirms_servings_without_touching_updated_at(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $own = $this->recipe(['servings' => 30, 'serving_type' => 'Portionen', 'author_id' => $user->author_id]);
+        $other = $this->recipe(['servings' => 1, 'author_id' => $user->author_id]);
+        $cookies = $this->recipe(['servings' => 46, 'serving_type' => 'Stück', 'servings_kind' => ServingsKind::Yield, 'author_id' => $user->author_id]);
+        DB::table('recipes')->update(['updated_at' => '2020-01-01 00:00:00']);
+
+        Livewire::test(ListRecipes::class)
+            ->assertTableActionHidden('confirmServings', $cookies)
+            ->assertTableActionVisible('confirmServings', $own);
+
+        Livewire::test(ListRecipes::class)
+            ->filterTable('check_servings')
+            ->assertCanSeeTableRecords([$own, $other])
+            ->assertCanNotSeeTableRecords([$cookies])
+            ->callTableAction('confirmServings', $own)
+            ->assertHasNoTableActionErrors()
+            ->assertCanNotSeeTableRecords([$own]);
+
+        Livewire::test(ListRecipes::class)
+            ->filterTable('check_servings')
+            ->callTableBulkAction('confirmServings', [$other])
+            ->assertCanNotSeeTableRecords([$other]);
+
+        $this->assertNotNull($own->fresh()->servings_checked_at);
+        $this->assertNotNull($other->fresh()->servings_checked_at);
+        $this->assertSame('2020-01-01 00:00:00', $own->fresh()->updated_at?->format('Y-m-d H:i:s'));
+    }
+
+    public function test_others_cannot_confirm_servings(): void
+    {
+        $owner = User::factory()->create();
+        $recipe = $this->recipe(['servings' => 30, 'author_id' => $owner->author_id]);
+        $this->actingAs(User::factory()->create());
+
+        Livewire::test(ListRecipes::class)
+            ->callTableBulkAction('confirmServings', [$recipe]);
+
+        $this->assertNull($recipe->fresh()->servings_checked_at);
+    }
+
+    public function test_the_form_turns_a_yield_type_into_a_yield_and_saves_it(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $recipe = $this->recipe(['servings' => 4, 'serving_type' => null]);
+
+        Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
+            ->fillForm(['servings' => 6, 'serving_type' => 'Gläser'])
+            ->assertFormSet(['servings_kind' => ServingsKind::Yield->value])
+            ->assertFormFieldHidden('portions_per_batch')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(ServingsKind::Yield, $recipe->fresh()->servings_kind);
+
+        // A kind chosen by hand stays when the type changes to another yield unit.
+        Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
+            ->fillForm(['servings_kind' => ServingsKind::Portions->value])
+            ->fillForm(['serving_type' => 'Portionen'])
+            ->assertFormSet(['servings_kind' => ServingsKind::Portions->value])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(ServingsKind::Portions, $recipe->fresh()->servings_kind);
+    }
+
+    public function test_the_recipe_page_shows_a_yield_and_steps_it_as_a_multiple(): void
+    {
+        app()->setLocale('de');
+        $cookies = $this->recipe(['servings' => 46, 'serving_type' => 'Stück', 'servings_kind' => ServingsKind::Yield]);
+
+        $this->withHeader('Accept-Language', 'de-CH')->get(route('recipes.show', $cookies))
+            ->assertOk()
+            ->assertSee('ergibt')
+            ->assertSee('46 Stück')
+            ->assertSee('fixedYield: true', false)
+            ->assertSee('batch: false', false)
+            ->assertSee('Grössere Menge', false)
+            ->assertDontSee('Portionen erhöhen', false);
+
+        $soup = $this->recipe(['servings' => 4]);
+        $this->withHeader('Accept-Language', 'de-CH')->get(route('recipes.show', $soup))
+            ->assertOk()
+            ->assertSee('fixedYield: false', false)
+            ->assertSee('Portionen erhöhen', false);
+    }
+
+    public function test_the_api_sends_the_yield_kind_and_keeps_the_scaling(): void
+    {
+        Passport::actingAs(User::factory()->create());
+        $food = Food::factory()->create(['name' => 'Mehl']);
+        $cookies = $this->recipe(['name' => 'Guetzli', 'servings' => 46, 'serving_type' => 'Stück', 'servings_kind' => ServingsKind::Yield]);
+        Ingredient::factory()->create(['recipe_id' => $cookies->id, 'ingredient_group_id' => null, 'ingredient_id' => null, 'food_id' => $food->id, 'amount' => 300, 'amount_max' => null, 'unit_id' => null]);
+
+        // Unchanged contract: ?servings= scales by wanted ÷ servings (a consumer asks for a multiple).
+        $this->getJson('/api/recipes/'.$cookies->id.'?servings=92')
+            ->assertOk()
+            ->assertJsonPath('data.servings', 92)
+            ->assertJsonPath('data.original_servings', 46)
+            ->assertJsonPath('data.servings_unit', 'Stück')
+            ->assertJsonPath('data.servings_kind', 'yield')
+            ->assertJsonPath('data.portions_per_batch', null)
+            ->assertJsonPath('data.ingredients.0.amount', 600);
+
+        $this->postJson('/api/recipes/search', ['food_ids' => [$food->id]])
+            ->assertOk()
+            ->assertJsonPath('data.0.servings_kind', 'yield');
+    }
+
+    public function test_the_audit_writes_kind_proposals_that_apply_and_revert(): void
+    {
+        $cookies = $this->recipe(['name' => 'Guetzli', 'servings' => 46, 'serving_type' => 'Stück']);
+        $jam = $this->recipe(['name' => 'Konfitüre', 'servings' => 4, 'serving_type' => 'Gläser']);
+        $tray = $this->recipe(['name' => 'Brownies', 'servings' => 1, 'serving_type' => 'Blech']);
+        $soup = $this->recipe(['name' => 'Suppe', 'servings' => 4, 'serving_type' => 'Portionen']);
+        $done = $this->recipe(['name' => 'Schon', 'servings' => 24, 'serving_type' => 'Stück', 'servings_kind' => ServingsKind::Yield]);
+        $changed = $this->recipe(['name' => 'Geändert', 'servings' => 12, 'serving_type' => 'Stück']);
+        DB::table('recipes')->update(['servings_kind' => 'portions']);
+        DB::table('recipes')->where('id', $done->id)->update(['servings_kind' => 'yield']);
+
+        $file = sys_get_temp_dir().'/servings-kinds-'.uniqid().'.json';
+        $this->beforeApplicationDestroyed(fn () => @unlink($file));
+
+        $this->command('recipes:audit-servings', ['--reason' => ['yield_type_as_portions', 'batch_type_as_portions'], '--proposals' => $file])
+            ->expectsOutputToContain('4 kind proposal(s)')
+            ->assertSuccessful();
+
+        /** @var list<array<string, mixed>> $proposals */
+        $proposals = json_decode((string) file_get_contents($file), true);
+        $this->assertSame([$cookies->id, $jam->id, $tray->id, $changed->id], array_column($proposals, 'id'));
+        $this->assertSame(['yield', 'yield', 'batch', 'yield'], array_column($proposals, 'kind_after'));
+        $this->assertSame([
+            'id' => $cookies->id, 'name' => 'Guetzli', 'url' => route('recipes.show', $cookies), 'servings_before' => 46, 'servings_after' => 46,
+            'kind_before' => 'portions', 'kind_after' => 'yield', 'type_before' => 'Stück', 'portions_per_batch_before' => null,
+            'reason' => 'yield_type_as_portions',
+        ], $proposals[0]);
+
+        // Dry run: nothing changes.
+        $this->command('recipes:apply-servings', ['file' => $file, '--dry-run' => true])
+            ->expectsOutputToContain('4 would apply')
+            ->assertSuccessful();
+        $this->assertSame(ServingsKind::Portions, $cookies->fresh()->servings_kind);
+
+        // Changed after the review: skipped by the before check.
+        $changed->update(['serving_type' => 'Personen', 'servings_kind' => ServingsKind::Portions]);
+
+        $this->command('recipes:apply-servings', ['file' => $file])
+            ->expectsOutputToContain('3 applied')
+            ->assertSuccessful();
+
+        $this->assertSame(ServingsKind::Yield, $cookies->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Yield, $jam->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Batch, $tray->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Portions, $changed->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Portions, $soup->fresh()->servings_kind);
+        $this->assertNotContains($cookies->id, Recipe::query()->needsServingsReview()->pluck('id')->all());
+
+        $batch = (string) DB::table('recipe_servings_changes')->value('batch');
+        $this->command('recipes:apply-servings', ['--revert' => $batch])
+            ->expectsOutputToContain('3 reverted')
+            ->assertSuccessful();
+
+        $this->assertSame(ServingsKind::Portions, $cookies->fresh()->servings_kind);
+        $this->assertSame(ServingsKind::Portions, $tray->fresh()->servings_kind);
+
+        // The written file can be applied again after a revert, and an unknown kind is refused.
+        $bad = $this->proposalsFile([['id' => $soup->id, 'servings_before' => 4, 'servings_after' => 4, 'kind_after' => 'pieces']]);
+        $this->command('recipes:apply-servings', ['file' => $bad])
+            ->expectsOutputToContain('kind_after must be one of portions, batch, yield')
+            ->assertSuccessful();
     }
 }

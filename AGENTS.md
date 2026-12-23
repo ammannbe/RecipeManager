@@ -361,9 +361,12 @@ JSON API for the companion app "Shoppinglist", secured with Laravel Passport
 * Ingredient text and scaling mirror the recipe page (`recipes/show.blade.php`, `recipeServings`
   in `app.js`); alternatives (`ingredient_id`) are returned as `alternatives` of their parent.
 * Servings fields (search and detail, additive): `servings`, `serving_type`, `servings_unit` (= `serving_type`),
-  `servings_kind` (`portions`|`batch`) and `portions_per_batch` (portions one unit feeds, batch only, else null).
-  `?servings=` keeps scaling by wanted ÷ `servings` for both kinds; for batch recipes a consumer asks for whole
-  units, e.g. `ceil(persons / portions_per_batch)` trays (see "Servings").
+  `servings_kind` (`portions`|`batch`|`yield`) and `portions_per_batch` (portions one unit feeds, batch only, else null).
+  `?servings=` keeps scaling by wanted ÷ `servings` for every kind; for batch recipes a consumer asks for whole
+  units, e.g. `ceil(persons / portions_per_batch)` trays; `yield` recipes (46 Stück, 4 Gläser) are never scaled by
+  persons, a consumer asks for a multiple (`servings × n`) or keeps them unscaled (see "Servings"). Consumers must
+  treat unknown kinds like `batch` (Shoppinglist as of 2026-12-23 drops unknown values in `RecipeServings::info()` and falls
+  back to its own type rules, so `yield` breaks nothing there but needs support to take effect).
   Each ingredient has `converted` (`{amount, amount_max, unit}` in g/kg or ml/dl/l, scaled, see
   "Unit conversion"), null without amount or conversion data.
 * The API never creates recipes, foods, units etc. directly. `POST /api/recipe-drafts` takes a
@@ -626,26 +629,45 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
 ## Servings
 
 * `recipes.servings` decimal(5,1) (half portions, default 4 kept), `serving_type` free text (max 20),
-  `servings_kind` (`App\Enums\ServingsKind`: `portions` default, also "Stück"; `batch` = fixed units Blech,
-  Form/Springform/Cakeform, Gugelhopf, Laib, Kuchen, Zopf, Brot) and `portions_per_batch` (portions per unit).
-  Rules in `App\Services\Servings` (`BATCH_PATTERN`, also used as MariaDB `REGEXP`; unit labels «1 Blech»,
-  «2 Bleche», «4 Portionen»; audit `reasons()`). A batch type sets `batch` in the import, MCP `update-recipe` and
-  the form (live); migration `2026_12_10_090100_flag_batch_servings` ran `recipes:flag-batch-servings` once
-  (idempotent, query builder, no `updated_at`).
-* Filament: kind select, "Portions per unit" only for batch, serving type with a datalist, servings 0.5–999;
-  table column "Servings" and filters «Portionen prüfen» (`Recipe::scopeNeedsServingsReview()`: no servings,
-  portions ≤ 1, ≥ 20, kind/type mismatch) and kind. Recipe page: «für 4 Portionen»; batch recipes show a tray
-  icon, step in whole units («2 Bleche») and «≈ 24 Portionen» with `portions_per_batch`.
+  `servings_kind` (`App\Enums\ServingsKind`): `portions` (default, scaled by persons), `batch` (fixed units Blech,
+  Form/Springform/Cakeform, Gugelhopf, Laib, Kuchen, Zopf, Brot, scaled in whole units, with `portions_per_batch`)
+  and `yield` (owner decision 2026-12: Stück, Gläser, Tafeln, Liter/dl, Flaschen, Guetzli, Säckli … one batch
+  makes; never scaled by persons, only as a multiple of the recipe; `ServingsKind::scalesWithPersons()`).
+  Rules in `App\Services\Servings`: `BATCH_PATTERN` (also MariaDB `REGEXP`), `YIELD_PATTERN` (PHP only; a type naming
+  portions/persons is no yield, a batch unit wins: «Stück (1 Blech)» = batch), `kindForType()`,
+  `kindAfterTypeChange()` (batch type → batch, yield type turns only a portions recipe into a yield), unit labels
+  «1 Blech», «2 Bleche», «4 Gläser», «46 Stück», audit `reasons()`. The type sets the kind in the import (unless the
+  JSON has `servings_kind`), MCP `update-recipe` (also an explicit `servings_kind`) and the form (live). Migration
+  `2026_12_10_090100_flag_batch_servings` ran `recipes:flag-batch-servings` once; yields are never set by a migration
+  (see the kind backfill below).
+* JSON import/export: optional `servings_kind` and `portions_per_batch` (export writes both, import validates them,
+  `portions_per_batch` only for batch); without a kind the type decides. The AI schema stays without them.
+* Filament: kind select, "Portions per unit" only for batch, the servings field is labelled «Ausbeute» for yields,
+  serving type with a datalist, servings 0.5–999; table column "Servings" («46 Stück», «Ausbeute, nicht pro
+  Person»), filters «Portionen prüfen» and kind. Recipe page: «für 4 Portionen»; batch recipes show a tray icon, step
+  in whole units («2 Bleche») and «≈ 24 Portionen» with `portions_per_batch`; yields show a jar icon, «ergibt 46 Stück»
+  and step as a multiple (×½, ×1, ×2 … → «92 Stück», hint «× 2»; `fixedYield` in `recipeServings`).
+* «Portionen prüfen» (`Recipe::scopeNeedsServingsReview()`, PHP mirror `Servings::needsReview()`,
+  `Servings::REVIEW_REASONS`): no servings, portions ≤ 1, ≥ 20 (not for yields), batch type as portions, batch or
+  yield without a fitting unit; never recipes with `servings_checked_at`. "Confirm servings" (row and bulk action,
+  `RecipeServingsActions`, update right) sets it without touching `updated_at`; any change of servings, type, kind or
+  portions per unit clears it (`Recipe::booted()` `saving`; `saveQuietly()` of apply-servings keeps it). Decision:
+  the kind alone leaves correct 1- or 30-portion recipes in the list forever, so the marker covers what the kind cannot.
 * Review flow (AI only proposes, a human reviews): `ddev artisan recipes:audit-servings [--reason=…]
-  [--format=table|csv|json] [--output=file]` lists suspicious recipes with reason codes (`Servings::REASONS`).
-  `ddev artisan recipes:apply-servings <file> [--dry-run]` applies a reviewed JSON array of `{id,
+  [--format=table|csv|json] [--output=file] [--proposals=file]` lists suspicious recipes with reason codes
+  (`Servings::REASONS`). `ddev artisan recipes:apply-servings <file> [--dry-run]` applies a reviewed JSON array of `{id,
   servings_before, servings_after, kind_after?, type_after?, portions_per_batch_after?, reason}` (optional
   `kind_before`/`type_before`/`portions_per_batch_before` are checked too): only while the recipe still has the
   `before` values (checked again under a row lock), trashed/unknown/duplicate ids skipped, `saveQuietly()` on the
   recipe row only (its own `updated_at`, no ingredients). Every change goes to `recipe_servings_changes`
   (before/after JSON, reason, source file, batch uuid, `applied_at`, `reverted_at`); undo a run with
   `recipes:apply-servings --revert=<batch> [--dry-run]` (only where the values still equal `after`).
-  Tests `RecipeServingsTest`.
+* Kind backfill by unit (existing recipes, a separate approved production step): `recipes:audit-servings
+  --reason=yield_type_as_portions --reason=batch_type_as_portions --proposals=storage/app/servings-kinds.json` writes
+  `Servings::kindProposal()` for portions recipes whose type implies another kind (all before values plus name and URL
+  for the review); delete the lines that are portions after all (4 Stück Cordon bleu), then
+  `recipes:apply-servings storage/app/servings-kinds.json --dry-run`, apply, `--revert=<batch>` to undo.
+  Tests `RecipeServingsTest`, `RecipeJsonExportTest`, `McpServerTest`.
 
 ## Number format
 

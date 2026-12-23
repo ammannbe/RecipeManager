@@ -13,6 +13,7 @@ use App\Services\Servings;
 use App\Services\SwissSpelling;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -20,7 +21,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 
 #[Name('update-recipe')]
-#[Description('Changes a recipe the user may edit: name, category, cookbook, servings, complexity, preparation time, preparation steps (Markdown), tags, source and visibility. Only the given fields change. Ingredients are changed on the recipe page in the app (see edit_url).')]
+#[Description('Changes a recipe the user may edit: name, category, cookbook, servings (amount, type, kind), complexity, preparation time, preparation steps (Markdown), tags, source and visibility. Only the given fields change. Ingredients are changed on the recipe page in the app (see edit_url).')]
 #[IsIdempotent]
 class UpdateRecipeTool extends RecipeTool
 {
@@ -39,6 +40,7 @@ class UpdateRecipeTool extends RecipeTool
             'cookbook_id' => ['sometimes', 'nullable', 'integer'],
             'servings' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:999'],
             'serving_type' => ['sometimes', 'nullable', 'string', 'max:'.RecipeJsonSchema::MAX_SERVING_TYPE],
+            'servings_kind' => ['sometimes', Rule::enum(ServingsKind::class)],
             'complexity' => ['sometimes', 'string', 'in:'.implode(',', RecipeJsonSchema::complexities())],
             'preparation_time' => ['sometimes', 'nullable', 'date_format:H:i'],
             'instructions' => ['sometimes', 'string'],
@@ -68,9 +70,12 @@ class UpdateRecipeTool extends RecipeTool
 
         $attributes = collect($data)->only(['name', 'servings', 'serving_type', 'complexity', 'preparation_time', 'source', 'is_public'])->all();
 
-        // A fixed batch unit (Blech, Springform …) as serving type makes a batch recipe.
-        if (Servings::kindForType($attributes['serving_type'] ?? null) === ServingsKind::Batch) {
-            $attributes['servings_kind'] = ServingsKind::Batch;
+        if (isset($data['servings_kind'])) {
+            $attributes['servings_kind'] = ServingsKind::from($data['servings_kind']);
+        } elseif (array_key_exists('serving_type', $attributes)) {
+            // A fixed batch unit (Blech, Springform …) makes a batch recipe, pieces, jars, bars or
+            // litres turn a portions recipe into a yield.
+            $attributes['servings_kind'] = Servings::kindAfterTypeChange($attributes['serving_type'], $recipe->servings_kind);
         }
 
         if (array_key_exists('category', $data)) {
@@ -139,7 +144,8 @@ class UpdateRecipeTool extends RecipeTool
             'category' => $schema->string()->description('Existing category name.'),
             'cookbook_id' => $schema->integer()->description('Cookbook id the user may add recipes to, or null for none.'),
             'servings' => $schema->number(),
-            'serving_type' => $schema->string()->description('e.g. "Portionen", "Stück".'),
+            'serving_type' => $schema->string()->description('e.g. "Portionen", "Stück", "Gläser", "Blech".'),
+            'servings_kind' => $schema->string()->enum(array_column(ServingsKind::cases(), 'value'))->description('portions: scaled by persons; batch: whole units (Blech, Springform, Laib); yield: pieces, jars, bars or litres one batch makes (24 Stück Guetzli), never scaled by persons. Omitted: follows the serving type.'),
             'complexity' => $schema->string()->enum(RecipeJsonSchema::complexities()),
             'preparation_time' => $schema->string()->description('Total time as HH:MM.'),
             'instructions' => $schema->string()->description('All preparation steps as Markdown (numbered list); replaces the old ones.'),

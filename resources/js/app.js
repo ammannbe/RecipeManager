@@ -219,12 +219,15 @@ function storedUnitMode() {
     }
 }
 
-// batch: whole units (Blech, Springform …), scaled in whole units only. units: [singular, plural] of the
-// serving unit, perUnit: portions one batch unit feeds, portions: [singular, plural] of «Portion».
-Alpine.data('recipeServings', ({ initial, batch = false, units = null, perUnit = null, portions = null, modes = ['original'], systems = {} }) => ({
+// batch: whole units (Blech, Springform …), scaled in whole units only. fixedYield: pieces, jars,
+// litres … one batch makes (servings kind `yield`), never per person: stepped as a multiple of the
+// recipe (×½, ×1, ×2 …). units: [singular, plural] of the serving unit, perUnit: portions one batch
+// unit feeds, portions: [singular, plural] of «Portion».
+Alpine.data('recipeServings', ({ initial, batch = false, fixedYield = false, units = null, perUnit = null, portions = null, modes = ['original'], systems = {} }) => ({
     baseServings: initial,
     servings: initial,
     batch,
+    fixedYield,
     units,
     perUnit,
     portions,
@@ -257,8 +260,28 @@ Alpine.data('recipeServings', ({ initial, batch = false, units = null, perUnit =
         return this.canAdjust ? this.servings / this.baseServings : 1;
     },
 
+    // Smallest multiple of a yield recipe (half a batch).
+    minYieldFactor: 0.5,
+
+    get canDecrease() {
+        if (! this.canAdjust) {
+            return false;
+        }
+
+        return this.fixedYield ? this.multiplier > this.minYieldFactor + 1e-9 : this.servings > 1;
+    },
+
     increase() {
         if (! this.canAdjust) {
+            return;
+        }
+
+        if (this.fixedYield) {
+            // ×½ → ×1 → ×2 → ×3 …: the whole recipe again, never one piece more.
+            const factor = this.multiplier < 1 ? 1 : Math.floor(this.multiplier + 1e-9) + 1;
+
+            this.setYieldFactor(factor);
+
             return;
         }
 
@@ -270,7 +293,15 @@ Alpine.data('recipeServings', ({ initial, batch = false, units = null, perUnit =
     },
 
     decrease() {
-        if (! this.canAdjust || this.servings <= 1) {
+        if (! this.canDecrease) {
+            return;
+        }
+
+        if (this.fixedYield) {
+            const factor = this.multiplier > 1 ? Math.ceil(this.multiplier - 1e-9) - 1 : this.minYieldFactor;
+
+            this.setYieldFactor(factor);
+
             return;
         }
 
@@ -278,6 +309,22 @@ Alpine.data('recipeServings', ({ initial, batch = false, units = null, perUnit =
             ? Math.max(1, Math.ceil(this.servings) - 1)
             : Math.round((this.servings - 1) * 100) / 100;
         this.changed = this.servings !== this.baseServings;
+    },
+
+    setYieldFactor(factor) {
+        this.servings = Math.round(this.baseServings * factor * 100) / 100;
+        this.changed = this.servings !== this.baseServings;
+    },
+
+    // «× 2», «× ½» next to a scaled yield recipe, empty at the original amount.
+    yieldFactorHint() {
+        if (! this.fixedYield || ! this.changed) {
+            return '';
+        }
+
+        const factor = this.multiplier;
+
+        return '× ' + (Math.abs(factor - 0.5) < 1e-9 ? '½' : this.formatNumber(factor));
     },
 
     formatServings() {

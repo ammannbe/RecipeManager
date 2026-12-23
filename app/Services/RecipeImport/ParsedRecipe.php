@@ -3,6 +3,7 @@
 namespace App\Services\RecipeImport;
 
 use App\Enums\PhotoAiMark;
+use App\Enums\ServingsKind;
 
 class ParsedRecipe
 {
@@ -26,6 +27,9 @@ class ParsedRecipe
         public readonly array $ingredients,
         public readonly array $groups,
         public readonly array $photos,
+        // Optional (exports): null = by the serving type (Servings::kindForType()).
+        public readonly ?ServingsKind $servingsKind = null,
+        public readonly ?float $portionsPerBatch = null,
     ) {}
 
     /**
@@ -85,6 +89,8 @@ class ParsedRecipe
             ingredients: $ingredients,
             groups: $groups,
             photos: $photos,
+            servingsKind: is_string($data['servings_kind'] ?? null) ? ServingsKind::tryFrom($data['servings_kind']) : null,
+            portionsPerBatch: is_numeric($data['portions_per_batch'] ?? null) && (float) $data['portions_per_batch'] > 0 ? round((float) $data['portions_per_batch'], 1) : null,
         );
     }
 
@@ -107,6 +113,8 @@ class ParsedRecipe
             ingredients: $this->ingredients,
             groups: $this->groups,
             photos: $this->photos,
+            servingsKind: $this->servingsKind,
+            portionsPerBatch: $this->portionsPerBatch,
         );
     }
 
