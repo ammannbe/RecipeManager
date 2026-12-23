@@ -3,6 +3,7 @@
 namespace App\Services\RecipeImport;
 
 use App\Enums\Complexity;
+use App\Enums\ServingUnit;
 
 /**
  * Single source of truth for the recipe import/export JSON contract.
@@ -59,6 +60,7 @@ class RecipeJsonSchema
     public static function describe(): string
     {
         $complexities = implode('", "', self::complexities());
+        $units = self::servingUnitList();
 
         return <<<TXT
         Top level object (exactly one recipe, never an array):
@@ -66,12 +68,17 @@ class RecipeJsonSchema
         - "name" (string, required, max 100) - the recipe title.
         - "category" (string, required, max 50) - pick one from the known categories below.
         - "cookbook" (string or null, max 20) - the source cookbook, if any.
-        - "servings" (integer or null) - number of portions. Whole numbers only.
-        - "serving_type" (string or null, max 20) - e.g. "Portionen", "Stück", "Gläser".
-        - "servings_kind" (optional, normally omitted) - "portions" (scaled by persons),
-          "batch" (whole units such as "Blech", "Springform", "Laib") or "yield" (pieces, jars,
-          bars or litres a batch makes, e.g. 24 "Stück" Guetzli; never scaled by persons).
-          Without it the kind follows the serving type.
+        - "servings" (integer or null) - how many of the serving unit the recipe makes. Whole numbers only.
+        - "serving_unit" (string or null) - what "servings" counts, one key of this fixed list
+          (key = German label, kind): {$units}.
+          "portions" units are scaled by persons, "batch" units (Blech, Springform, Brot …) in whole
+          units, "yield" units (Stück, Gläser, Liter …: what one batch makes, e.g. 24 "piece"
+          Guetzli) only as a multiple of the recipe. Null means "portion".
+        - "serving_type" (string or null, older exports) - the unit as German text; read only when
+          "serving_unit" is missing and only if it is one of the labels above ("Stück", "Gläser",
+          "Personen" …), anything else is refused.
+        - "servings_kind" (optional, normally omitted) - "portions", "batch" or "yield"; follows
+          the serving unit and must agree with it.
         - "portions_per_batch" (number or null, optional) - batch only: portions one unit feeds.
         - "complexity" (string, required) - one of "{$complexities}".
         - "preparation_time" (string or null) - total time as "HH:MM", e.g. "01:30".
@@ -131,7 +138,7 @@ class RecipeJsonSchema
             'category' => 'Dessert',
             'cookbook' => 'Omas Backbuch',
             'servings' => 8,
-            'serving_type' => 'Stück',
+            'serving_unit' => 'piece',
             'complexity' => 'normal',
             'preparation_time' => '01:15',
             'instructions' => "1. Den Backofen auf 180 °C vorheizen.\n2. Butter und Zucker schaumig rühren.\n3. Die Äpfel schälen und in Spalten schneiden.\n4. 45 Minuten backen.",
@@ -225,7 +232,7 @@ class RecipeJsonSchema
             'category' => ['type' => 'string'],
             'cookbook' => $nullable('string'),
             'servings' => $nullable('integer'),
-            'serving_type' => $nullable('string'),
+            'serving_unit' => ['type' => ['string', 'null'], 'enum' => [...ServingUnit::keys(), null]],
             'complexity' => ['type' => 'string', 'enum' => self::complexities()],
             'preparation_time' => $nullable('string'),
             'instructions' => ['type' => 'string'],
@@ -233,6 +240,16 @@ class RecipeJsonSchema
             'ingredients' => $ingredients,
             'ingredient_groups' => ['type' => 'array', 'items' => $object(['name' => ['type' => 'string'], 'ingredients' => $ingredients])],
         ]);
+    }
+
+    /**
+     * «portion = Portionen (portions), piece = Stück (yield), …» for the format description.
+     */
+    public static function servingUnitList(): string
+    {
+        return collect(ServingUnit::cases())
+            ->map(fn (ServingUnit $unit): string => "\"{$unit->value}\" = {$unit->labels()[1]} ({$unit->kind()->value})")
+            ->implode(', ');
     }
 
     public static function exampleJson(): string
