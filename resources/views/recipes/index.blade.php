@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{ config('app.name') }}</title>
     @include('partials.favicon')
+    @include('partials.offline-meta')
     @include('partials.meta')
     <script>
         (function () {

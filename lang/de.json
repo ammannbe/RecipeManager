@@ -521,5 +521,18 @@
     "batch|batches": "Rezeptmenge|Rezeptmengen",
     "for": "für",
     "Fewer units": "Weniger Einheiten",
-    "More units": "Mehr Einheiten"
+    "More units": "Mehr Einheiten",
+    "Offline": "Offline",
+    "Server not reachable.": "Server nicht erreichbar.",
+    "You are offline.": "Du bist offline.",
+    "Saved version of :time.": "Gespeicherte Version vom :time.",
+    "Reading works, changes need a connection.": "Lesen geht, für Änderungen braucht es eine Verbindung.",
+    "Reload": "Neu laden",
+    "This page is not available offline": "Diese Seite ist offline nicht verfügbar",
+    "Without a connection, only the recipes stored on this device can be opened. With a connection, your recipes and those of your cookbooks are stored here for reading offline.": "Ohne Verbindung lassen sich nur die auf diesem Gerät gespeicherten Rezepte öffnen. Mit Verbindung werden deine Rezepte und die deiner Kochbücher hier zum Offline-Lesen gespeichert.",
+    "Recipes on this device": "Rezepte auf diesem Gerät",
+    "No recipes stored on this device yet.": "Noch keine Rezepte auf diesem Gerät gespeichert.",
+    "Try again": "Erneut versuchen",
+    "Delete the recipes stored on this device?": "Die auf diesem Gerät gespeicherten Rezepte löschen?",
+    "Delete offline data on this device": "Offline-Daten auf diesem Gerät löschen"
 }

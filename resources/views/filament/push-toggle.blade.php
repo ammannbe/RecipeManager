@@ -1,4 +1,5 @@
-{{-- Web Push on this device (profile, ANNOUNCEMENTS_DRIVER=account-manager with VAPID keys): registers public/push-sw.js and
+{{-- Web Push on this device (profile, ANNOUNCEMENTS_DRIVER=account-manager with VAPID keys): registers the service worker /sw.js (offline reading,
+     importing public/push-sw.js) and
      the browser's push subscription (POST/DELETE /push-subscriptions, PushSubscriptionController). Same flow as Chorelist. --}}
 <div
     data-push-toggle
@@ -32,7 +33,7 @@
             try {
                 this.permission = await Notification.requestPermission();
                 if (this.permission !== 'granted') throw new Error(this.permission);
-                await navigator.serviceWorker.register('/push-sw.js', { scope: '/' });
+                await navigator.serviceWorker.register(@js(route('offline.worker', absolute: false)), { scope: '/', updateViaCache: 'none' });
                 const registration = await navigator.serviceWorker.ready;
                 const subscription = await registration.pushManager.getSubscription()
                     ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.keyBytes() });

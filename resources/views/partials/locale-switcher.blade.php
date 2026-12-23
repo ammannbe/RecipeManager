@@ -12,6 +12,7 @@
 
             <a
                 href="{{ route('profile.locale', $code) }}"
+                data-online
                 @class([
                     'inline-flex h-full items-center text-xs font-bold uppercase leading-none transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-violet-600',
                     'px-2.5' => ! $large,

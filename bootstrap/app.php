@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Middleware\AddOfflineUser;
 use App\Http\Middleware\EnsureEntitlementAccess;
+use App\Http\Middleware\MarkOfflineCacheable;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,7 +21,11 @@ return Application::configure(basePath: dirname(__DIR__))
             SetLocale::class,
             // ENTITLEMENTS_DRIVER=account-manager: signs out users whose access was blocked in the AccountManager.
             EnsureEntitlementAccess::class,
+            // The signed-in user for the service worker's per-user caches (App\Support\Offline).
+            AddOfflineUser::class,
         ]);
+
+        $middleware->alias(['offline' => MarkOfflineCacheable::class]);
 
         // Guests hitting /oauth/authorize log in through Filament and come back afterwards. Companion
         // apps get the login page too, never the OIDC provider directly: accounts that are not linked

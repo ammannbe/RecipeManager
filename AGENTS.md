@@ -295,7 +295,7 @@ If any command fails, repeat the process from the beginning.
 * Push: `laravel-notification-channels/webpush` like Chorelist (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
   create them with `php artisan webpush:vapid`). Consent = a push subscription of the browser: profile section "News and
   notifications" → "Push notifications on this device" (`filament/push-toggle`, Alpine inline) registers
-  `public/push-sw.js` (push only, the app is no PWA) and `POST/DELETE /push-subscriptions` (`PushSubscriptionController`,
+  the service worker `/sw.js` (see "Offline reading"; it imports the push handlers of `public/push-sw.js`) and `POST/DELETE /push-subscriptions` (`PushSubscriptionController`,
   known push services only). `AnnouncementPush` (title + excerpt in the user's locale, opens News) goes through the
   `WebPushChannel` directly (its reports give the counts; expired subscriptions are deleted by the package).
 * E-mail (`AnnouncementMail`, user's locale): verified addresses with "News by e-mail" `all`, maintenance notices also
@@ -680,8 +680,9 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   Link previews: `partials/meta.blade.php` + `public/og-image.png` (1200×630); pages pass `metaDescription`,
   `metaImage`, `metaUrl`, `metaType` (prefixed, includes share the parent's variables). The recipe page sends
   `article`, the canonical URL and, for published recipes only, servings/time as description and the first photo.
-* Home-screen install: `public/site.webmanifest` (`display: standalone`, no `start_url`/offline service worker;
-  `push-sw.js` is push only). Installed there is no browser share menu, hence the share button below.
+* Home-screen install: `public/site.webmanifest` (`id`/`start_url`/`scope` `/`, `display: standalone`; `ddev npm run
+  favicon` keeps these fields) and the service worker (see "Offline reading"). Installed there is no browser share
+  menu, hence the share button below.
 * Share button (`recipes/partials/share-button.blade.php`, `recipeShare` in `app.js`): Web Share API (title,
   servings · time, canonical `recipes.show` URL) where `navigator.share` exists, otherwise "Copy link" (Clipboard
   API, `execCommand` fallback, otherwise the URL is shown to copy). Cancelling is silent, other errors copy;
@@ -699,6 +700,48 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   from the submitted URL. Active filters are chips built in `RecipeController::index()`
   (`activeFilters`: key, label, URL without that filter). Query names: `search`, `quick`,
   `seasonal`, `complexity`, `category`, `cookbook`, `sort`, `tags[]`.
+
+## Offline reading (service worker)
+
+* Like Shoppinglist/Chorelist the app can be installed and read offline, but it is server rendered (no app shell, no
+  RxDB): pages are kept as HTML. Read only offline: every change goes through the panel, which needs a connection.
+  No package (no `vite-plugin-pwa`/Workbox), no Vitest: the worker is plain JS.
+* `GET /sw.js` (`OfflineController::serviceWorker()`, without the `web` middleware: no session, no cookies, `no-cache`)
+  serves `resources/js/service-worker.js` (not bundled by Vite) with `VERSION` (hash of source, precache list,
+  settings and the Vite build manifest: every deploy installs a new worker), `SETTINGS` and `PRECACHE`
+  (`Offline::precache()`: `/offline`, manifest, favicons and every file of `public/build/manifest.json`; one 404 aborts
+  the install). New versions activate at once (`skipWaiting`): navigations are network first, so there is no stale app
+  shell and no update prompt; the static caches of the last 3 versions stay so stored pages keep their scripts.
+* Push: the worker `importScripts('/push-sw.js')` (handlers unchanged); the public pages (`resources/js/offline.js`
+  `startOffline()`) and the push toggle register `/sw.js` at scope `/`, which replaces an older `push-sw.js`
+  registration of the same scope (the push subscription belongs to the registration and stays).
+* What is cached: only `200` responses marked by the route middleware `offline:page|photo` (`MarkOfflineCacheable`,
+  header `X-Offline-Cache`): `recipes.index`, `recipes.show` (with `X-Offline-Version` = `Offline::recipeVersion()`:
+  recipe `updated_at`, month, locale, build), `recipes.season`, `recipes.photo`. The worker also refuses
+  `/admin`, `/api`, `/oauth`, `/mcp`, `/livewire`, `/auth`, `/offline/recipes` … (`EXCLUDED`), so the panel, tokens and
+  API answers never reach a cache. A 403/404/410 online drops the stored copy and the recipe's photos.
+* Per user: `AddOfflineUser` (web group and panel middleware) sends `X-Offline-User` = `Offline::userKey()` (HMAC of the
+  user id with `APP_KEY`, 20 hex, `guest` for guests); public pages also carry `<meta name="offline-user">`
+  (`partials/offline-meta`). Caches `rm-pages-<key>`/`rm-photos-<key>`; whenever a response or page names another user
+  (sign-in, sign-out, another account, session ended, access blocked by the AccountManager: the user is signed out) the
+  worker deletes every other user's caches at once. Unlike Shoppinglist (blocked: local data stays) the copies go,
+  since they are plain pages of possibly private recipes. Offline the last user's copies stay readable on the device.
+* Sync: `offline.js` asks the worker to sync after loading a public page (signed in, online, not Save-Data), at most
+  every 6 h: `GET /offline/recipes` (`OfflineController::recipes()`, signed in, `throttle:20,1`): own recipes and those
+  of own or shared cookbooks (personally/household, read grant; the rule of `RecipePolicy::view()` without the published
+  half), not trashed, newest changes first, max. `OFFLINE_RECIPES` (150), each with version and first photo, plus `/`
+  and `/season`. The worker fetches changed versions, stops above half of the storage quota, removes synced recipes no
+  longer listed and keeps recipes opened by hand (`visit`) up to `offline.pages` (300, oldest first out); photos max.
+  `offline.photos` (200).
+* Offline: a navigation without network gets the stored copy (marked `html[data-offline-copy=<ms>]`) or `/offline`
+  (`offline.blade.php`, precached, no user data and no offline-user meta: it lists the stored recipes from the worker
+  and can delete them). `partials/offline-notice` (in the nav and the offline page, `offlineNotice`) says «Du bist
+  offline.» / «Server nicht erreichbar.» with the time of the copy; links that need the server (`data-online`: sign-in,
+  backend, edit, language) are dimmed and only flash the notice. Servings and unit modes work offline (`app.js`).
+* `OFFLINE_ENABLED=false` (`config/offline.php`) is the kill switch: the worker deletes all `rm-` caches and only
+  handles push. Not verifiable here: iOS home-screen behaviour (Safari may evict the storage of sites unused for weeks).
+* Tests: `OfflineTest` (worker script, headers, user key, offline page, recipe list). The worker itself was checked in
+  Chromium with Playwright (offline emulation); add Vitest/Playwright to the repo before changing it a lot.
 
 ## Testing Rules
 

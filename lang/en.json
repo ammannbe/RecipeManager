@@ -521,5 +521,18 @@
     "batch|batches": "batch|batches",
     "for": "for",
     "Fewer units": "Fewer units",
-    "More units": "More units"
+    "More units": "More units",
+    "Offline": "Offline",
+    "Server not reachable.": "Server not reachable.",
+    "You are offline.": "You are offline.",
+    "Saved version of :time.": "Saved version of :time.",
+    "Reading works, changes need a connection.": "Reading works, changes need a connection.",
+    "Reload": "Reload",
+    "This page is not available offline": "This page is not available offline",
+    "Without a connection, only the recipes stored on this device can be opened. With a connection, your recipes and those of your cookbooks are stored here for reading offline.": "Without a connection, only the recipes stored on this device can be opened. With a connection, your recipes and those of your cookbooks are stored here for reading offline.",
+    "Recipes on this device": "Recipes on this device",
+    "No recipes stored on this device yet.": "No recipes stored on this device yet.",
+    "Try again": "Try again",
+    "Delete the recipes stored on this device?": "Delete the recipes stored on this device?",
+    "Delete offline data on this device": "Delete offline data on this device"
 }
