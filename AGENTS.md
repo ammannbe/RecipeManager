@@ -760,6 +760,23 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   API, `execCommand` fallback, otherwise the URL is shown to copy). Cancelling is silent, other errors copy;
   `print:hidden`. Private recipes keep it (people with access) with the hint that the link needs a sign-in
   with access (guests get a 404, not a login). Tests `RecipeShareTest`.
+* Cooking mode (`/recipes/{recipe}/cook`, `recipes.cook`, `RecipeController::cook()`, view `recipes/cook.blade.php`):
+  same visibility as the recipe page (guests: published recipes, otherwise 404), `noindex`, canonical = recipe page;
+  started by «Kochmodus starten» on the recipe page with its current servings (`?servings=`, 0–999, else the recipe's).
+  No data model change: `App\Services\CookingSteps::fromHtml()` splits the stored `instructions` (every `<li>` a step,
+  other blocks one step each, headings label the following steps as `section`; rebuilt from text with only
+  strong/em/u/sub/sup/br, so scripts, attributes and links never get through) and turns durations («45 Min.», «1 Std.
+  30 Min.», «10–12 Minuten» → lower bound, «1½ Stunden», «eine halbe Stunde», «30 Sekunden»; max. 2 days) into
+  `<button class="cook-timer" data-timer-seconds>` chips. JS: `resources/js/cooking-mode.js` (Alpine `cookingMode`) +
+  pure helpers `resources/js/cooking/timers.js` (no JS test runner in the project: parsing lives in PHP and is tested
+  there); one step at a time, swipe/arrow keys/PageUp/PageDown, big Back/Next buttons, progress bar, step overview,
+  Screen Wake Lock (re-requested on `visibilitychange`, status chip, «nicht unterstützt» fallback), optional
+  Fullscreen API, parallel timers (keep running across steps and reloads via `endsAt`; WebAudio beep, no audio file,
+  unlocked by the first tap, a hint asks for one after a reload; `navigator.vibrate`; ⏰ in the title), ingredient
+  checklist panel (`recipes.partials.ingredient` with `checklist`, `recipeServings` with `start`, shared
+  `recipes.partials.unit-mode-select`). Step, checks and timers in `localStorage` `cookingMode:<recipe id>`. Works
+  offline once loaded (no requests after load); it does not depend on a service worker, a later one can cache the
+  page like the recipe page. Tests `CookingModeTest`.
 * Navigation `partials/nav.blade.php` (`siteNav`): desktop (≥ md) text links Recipes / Season
   calendar (active pill, `aria-current`), then language, theme and Login/Backend (the only button).
   Phones: hamburger opening a slide-down panel (backdrop, Escape/link closes, focus moved in and
