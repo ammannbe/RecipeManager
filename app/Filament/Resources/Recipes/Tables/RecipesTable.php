@@ -63,9 +63,11 @@ class RecipesTable
                     ->label(__('Servings'))
                     ->formatStateUsing(fn (Recipe $record): string => Servings::label($record) ?? '-')
                     ->placeholder('-')
-                    ->description(fn (Recipe $record): ?string => $record->isBatch() && $record->portions_per_batch
-                        ? (string) __(':count portions per unit', ['count' => Number::format($record->portions_per_batch, maxPrecision: 1, locale: SetLocale::numberLocale())])
-                        : null)
+                    ->description(fn (Recipe $record): ?string => match (true) {
+                        $record->isBatch() && $record->portions_per_batch !== null => (string) __(':count portions per unit', ['count' => Number::format($record->portions_per_batch, maxPrecision: 1, locale: SetLocale::numberLocale())]),
+                        $record->isYield() => (string) __('Yield, not per person'),
+                        default => null,
+                    })
                     ->sortable()
                     ->toggleable(),
                 TextColumn::make('preparation_time')

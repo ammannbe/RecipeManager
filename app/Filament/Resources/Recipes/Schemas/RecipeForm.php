@@ -52,7 +52,7 @@ class RecipeForm
      */
     private static function isBatch(mixed $kind): bool
     {
-        return ($kind instanceof ServingsKind ? $kind : ServingsKind::tryFrom((string) $kind)) === ServingsKind::Batch;
+        return ServingsKind::fromState($kind) === ServingsKind::Batch;
     }
 
     /**
@@ -509,10 +509,12 @@ class RecipeForm
                     ->maxLength(255)
                     ->nullable(),
                 TextInput::make('servings')
-                    ->label(__('Servings'))
-                    ->helperText(fn (Get $get): string => self::isBatch($get('servings_kind'))
-                        ? __('Number of units, e.g. 1 tray.')
-                        : __('Number of portions or pieces. Half portions are allowed.'))
+                    ->label(fn (Get $get): string => ServingsKind::fromState($get('servings_kind')) === ServingsKind::Yield ? __('Yield') : __('Servings'))
+                    ->helperText(fn (Get $get): string => match (ServingsKind::fromState($get('servings_kind'))) {
+                        ServingsKind::Batch => __('Number of units, e.g. 1 tray.'),
+                        ServingsKind::Yield => __('What the recipe makes, e.g. 24 (Stück) or 4 (Gläser).'),
+                        default => __('Number of portions. Half portions are allowed.'),
+                    })
                     ->numeric()
                     ->minValue(0.5)
                     ->maxValue(Servings::MAX_SERVINGS)
@@ -520,19 +522,22 @@ class RecipeForm
                     ->nullable(),
                 TextInput::make('serving_type')
                     ->label(__('Serving type'))
-                    ->helperText(__('Optional, e.g. Portionen, Stück, Blech.'))
+                    ->helperText(__('Optional, e.g. Portionen, Stück, Gläser, Blech.'))
                     ->datalist(Servings::typeSuggestions())
                     ->maxLength(RecipeJsonSchema::MAX_SERVING_TYPE)
                     ->live(onBlur: true)
-                    ->afterStateUpdated(function (Set $set, ?string $state): void {
-                        if (Servings::kindForType($state) === ServingsKind::Batch) {
-                            $set('servings_kind', ServingsKind::Batch->value);
+                    ->afterStateUpdated(function (Get $get, Set $set, ?string $state): void {
+                        // Blech, Springform … make a batch recipe; Stück, Gläser, Liter … a yield.
+                        $kind = Servings::kindAfterTypeChange($state, ServingsKind::fromState($get('servings_kind')));
+
+                        if ($kind !== null) {
+                            $set('servings_kind', $kind->value);
                         }
                     })
                     ->nullable(),
                 Select::make('servings_kind')
                     ->label(__('Kind of servings'))
-                    ->helperText(__('Whole units (tray, springform, loaf …) are only scaled in whole units.'))
+                    ->helperText(__('Portions are scaled by the number of persons. Whole units (tray, springform, loaf …) only in whole units. A yield (Stück, Gläser, Liter …) is never scaled by persons, only as a multiple of the recipe.'))
                     ->options(ServingsKind::options())
                     ->default(ServingsKind::Portions->value)
                     ->selectablePlaceholder(false)

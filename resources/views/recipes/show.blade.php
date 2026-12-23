@@ -78,6 +78,7 @@
             x-data="recipeServings({
                 initial: {{ $recipe->servings ?? 'null' }},
                 batch: {{ \Illuminate\Support\Js::from($servings['batch'] ?? false) }},
+                fixedYield: {{ \Illuminate\Support\Js::from($servings['yield'] ?? false) }},
                 units: {{ \Illuminate\Support\Js::from($servings['units'] ?? null) }},
                 perUnit: {{ \Illuminate\Support\Js::from($servings['perUnit'] ?? null) }},
                 portions: {{ \Illuminate\Support\Js::from($servings['portions'] ?? null) }},
@@ -113,6 +114,13 @@
                                     <rect x="2" y="8" width="20" height="9" rx="2" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
                                     <path d="M6 12h12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
                                 </svg>
+                            @elseif ($servings['yield'] ?? false)
+                                {{-- A jar: a yield (pieces, jars, litres …) is never scaled per person. --}}
+                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                    <path d="M8 3h8v3H8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                                    <path d="M7 6h10a1 1 0 0 1 1 1v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                                    <path d="M6 11h12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                                </svg>
                             @else
                                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
                                     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -121,14 +129,14 @@
                                     <path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
                                 </svg>
                             @endif
-                            <span>{{ __('for') }}</span>
+                            <span>{{ ($servings['yield'] ?? false) ? __('makes') : __('for') }}</span>
 
                             <button
                                 type="button"
                                 class="inline-flex h-4 w-4 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-200 hover:text-zinc-900 disabled:pointer-events-none disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                                 @click="decrease()"
-                                :disabled="servings <= 1"
-                                aria-label="{{ ($servings['batch'] ?? false) ? __('Fewer units') : __('Decrease servings') }}"
+                                :disabled="! canDecrease"
+                                aria-label="{{ ($servings['yield'] ?? false) ? __('Smaller batch') : (($servings['batch'] ?? false) ? __('Fewer units') : __('Decrease servings')) }}"
                             >
                                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3 w-3">
                                     <path d="M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
@@ -141,7 +149,7 @@
                                 type="button"
                                 class="inline-flex h-4 w-4 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                                 @click="increase()"
-                                aria-label="{{ ($servings['batch'] ?? false) ? __('More units') : __('Increase servings') }}"
+                                aria-label="{{ ($servings['yield'] ?? false) ? __('Larger batch') : (($servings['batch'] ?? false) ? __('More units') : __('Increase servings')) }}"
                             >
                                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3 w-3">
                                     <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
@@ -150,6 +158,9 @@
                         </span>
                         @if (($servings['batch'] ?? false) && ($servings['perUnit'] ?? null))
                             <span class="text-xs font-medium text-zinc-500 dark:text-zinc-400" x-text="portionsHint()"></span>
+                        @endif
+                        @if ($servings['yield'] ?? false)
+                            <span class="text-xs font-medium text-zinc-500 dark:text-zinc-400" x-show="changed" x-cloak x-text="yieldFactorHint()"></span>
                         @endif
                     @endif
 

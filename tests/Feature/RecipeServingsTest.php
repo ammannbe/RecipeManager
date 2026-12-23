@@ -462,6 +462,52 @@ class RecipeServingsTest extends TestCase
         $this->assertNull($recipe->fresh()->servings_checked_at);
     }
 
+    public function test_the_form_turns_a_yield_type_into_a_yield_and_saves_it(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $recipe = $this->recipe(['servings' => 4, 'serving_type' => null]);
+
+        Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
+            ->fillForm(['servings' => 6, 'serving_type' => 'Gläser'])
+            ->assertFormSet(['servings_kind' => ServingsKind::Yield->value])
+            ->assertFormFieldHidden('portions_per_batch')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(ServingsKind::Yield, $recipe->fresh()->servings_kind);
+
+        // A kind chosen by hand stays when the type changes to another yield unit.
+        Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
+            ->fillForm(['servings_kind' => ServingsKind::Portions->value])
+            ->fillForm(['serving_type' => 'Portionen'])
+            ->assertFormSet(['servings_kind' => ServingsKind::Portions->value])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(ServingsKind::Portions, $recipe->fresh()->servings_kind);
+    }
+
+    public function test_the_recipe_page_shows_a_yield_and_steps_it_as_a_multiple(): void
+    {
+        app()->setLocale('de');
+        $cookies = $this->recipe(['servings' => 46, 'serving_type' => 'Stück', 'servings_kind' => ServingsKind::Yield]);
+
+        $this->withHeader('Accept-Language', 'de-CH')->get(route('recipes.show', $cookies))
+            ->assertOk()
+            ->assertSee('ergibt')
+            ->assertSee('46 Stück')
+            ->assertSee('fixedYield: true', false)
+            ->assertSee('batch: false', false)
+            ->assertSee('Grössere Menge', false)
+            ->assertDontSee('Portionen erhöhen', false);
+
+        $soup = $this->recipe(['servings' => 4]);
+        $this->withHeader('Accept-Language', 'de-CH')->get(route('recipes.show', $soup))
+            ->assertOk()
+            ->assertSee('fixedYield: false', false)
+            ->assertSee('Portionen erhöhen', false);
+    }
+
     public function test_the_api_sends_the_yield_kind_and_keeps_the_scaling(): void
     {
         Passport::actingAs(User::factory()->create());
