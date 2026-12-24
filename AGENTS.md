@@ -682,9 +682,16 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   recipe row only (its own `updated_at`, no ingredients). Every change goes to `recipe_servings_changes`
   (before/after JSON, reason, source file, batch uuid, `applied_at`, `reverted_at`); undo a run with
   `recipes:apply-servings --revert=<batch> [--dry-run]` (only where the values still equal `after`).
-* Unit backfill (existing recipes, a separate approved production step; the migration only adds the column):
+* Exact matches in the migration (owner decision 2026-12-24): `2026_12_24_090000_add_serving_unit_to_recipes_table`
+  sets `serving_unit` where the legacy text is a unit 1:1 (`ServingUnit::fromText()`: key or exact synonym,
+  case-insensitive, trimmed; «Kuchen», «Blech», «Laib», «Personen»; never partial or fuzzy) and the unit's kind is the
+  recipe's current kind (query builder: `serving_type`, kind, `updated_at`, `servings_checked_at` untouched; down drops
+  the column, nothing is lost). Those recipes show no «Bisher: …» remark. A kind change («Stück»/«Liter»/«dl» on a
+  portions recipe → yield) is never made by the migration: they stay for the unit backfill. Locally (copy of
+  2026-12-10): 140 of 402 assigned, 79 exact texts with another kind left.
+* Unit backfill (the rest of the existing recipes, a separate approved production step):
   `recipes:audit-servings --unit-proposals=storage/app/servings-units.json` writes `Servings::unitProposal()` for
-  every recipe without unit (`unit_after`, `kind_after` = the unit's kind, all before values, `match`: `exact`,
+  every recipe still without unit (the migration's exact matches are skipped) (`unit_after`, `kind_after` = the unit's kind, all before values, `match`: `exact`,
   `partial` (first word only, listed for a check) or `empty` (no text, portions → `portion`)) and lists the
   recipes no unit fits (also in `servings-units.unmapped.json`; locally 2026-12: Stollen, 100g-Säckli, Säckli à 20
   Stk., Würste) for a manual decision (add a proposal line or edit the recipe). Review the lines whose kind changes
