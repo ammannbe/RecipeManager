@@ -7,6 +7,9 @@
 @source '../../storage/framework/views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views';
 @custom-variant dark (&:where(.dark, .dark *));
+/* Cooking mode: room for the ingredients beside the step (tablet landscape, desktop; not phones in
+   landscape). Same query as WIDE_QUERY in resources/js/cooking-mode.js (ARIA only). */
+@custom-variant cook-wide (@media (min-width: 56.25rem) and (min-height: 35rem));
 
 @theme static {
     /* --font-sans: 'Nunito', ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
