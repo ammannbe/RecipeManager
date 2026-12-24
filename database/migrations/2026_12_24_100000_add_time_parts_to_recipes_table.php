@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Active preparation, active cooking and waiting time in minutes (App\Services\RecipeTimes).
- * Schema only: `preparation_time` stays the total and keeps its values; existing recipes get no parts.
+ * Schema only: `preparation_time` stays the total and keeps its values; existing recipes get their
+ * total as cooking time in the next migration (2026_12_24_100100_copy_total_time_to_cook_minutes).
  */
 return new class extends Migration
 {
