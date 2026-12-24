@@ -710,8 +710,13 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
 
 * Owner decision 2026-12: three single values in minutes, no ranges: `recipes.prep_minutes` («Vorbereiten», active
   preparation), `cook_minutes` («Kochen», active cooking/baking), `wait_minutes` («Wartezeit»: rest, bake unattended,
-  chill, rise, marinate); nullable unsigned integers, 0–10080 (`App\Services\RecipeTimes::MAX_MINUTES`). Schema only
-  (migration `2026_12_24_100000`): existing recipes keep their total and get no parts.
+  chill, rise, marinate); nullable unsigned integers, 0–10080 (`App\Services\RecipeTimes::MAX_MINUTES`). Schema
+  (migration `2026_12_24_100000`), then a data step (owner decision 2026-12-24, `2026_12_24_100100_copy_total_time_to_cook_minutes`):
+  existing recipes keep their total and also get it as «Kochen» (`cook_minutes`) where no part is set and the total is
+  above 0; «Vorbereiten»/«Wartezeit» stay empty (no guessing), `updated_at` untouched. The total then equals the sum,
+  so it keeps following the parts (shorter cooking lowers it, an added preparation time raises it) until it is set by
+  hand. down() clears `cook_minutes` only where it still equals the total and preparation/waiting are empty (also a cooking
+  time edited later while it is the only part: the total follows it, so it looks the same). Locally (copy of 2026-12-10): 103 of 402.
 * `preparation_time` («Zubereitungszeit», time column, cast `datetime:H:i`, max 23:59) stays the total and keeps its
   meaning everywhere (quick filter ≤ 30 min, cards, list, API, MCP, export). `Recipe::booted()` `saving`: an empty
   total becomes the sum of the parts and follows them while it still equals their previous sum; a total set by hand
