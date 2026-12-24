@@ -10,8 +10,9 @@ use Carbon\CarbonInterface;
  * `prep_minutes` (active preparation, «Vorbereiten»), `cook_minutes` (active cooking, «Kochen»),
  * `wait_minutes` (rest, bake unattended, chill, marinate, «Wartezeit»). `preparation_time` stays
  * the total («Zubereitungszeit», time column H:i, so at most 23:59): it defaults to the sum of the
- * parts when it is empty (Recipe::booted()), can be overridden (parallel phases) and is all that
- * legacy recipes have. A sum above 23:59 is not stored; totalMinutes() still shows it.
+ * parts when it is empty (Recipe::booted()) and can be overridden (parallel phases). Existing
+ * recipes got their total also as `cook_minutes` (migration 2026_12_24_100100). A sum above 23:59
+ * is not stored; totalMinutes() still shows it.
  */
 class RecipeTimes
 {

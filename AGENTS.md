@@ -683,9 +683,16 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   recipe row only (its own `updated_at`, no ingredients). Every change goes to `recipe_servings_changes`
   (before/after JSON, reason, source file, batch uuid, `applied_at`, `reverted_at`); undo a run with
   `recipes:apply-servings --revert=<batch> [--dry-run]` (only where the values still equal `after`).
-* Unit backfill (existing recipes, a separate approved production step; the migration only adds the column):
+* Exact matches in the migration (owner decision 2026-12-24): `2026_12_24_090000_add_serving_unit_to_recipes_table`
+  sets `serving_unit` where the legacy text is a unit 1:1 (`ServingUnit::fromText()`: key or exact synonym,
+  case-insensitive, trimmed; «Kuchen», «Blech», «Laib», «Personen»; never partial or fuzzy) and the unit's kind is the
+  recipe's current kind (query builder: `serving_type`, kind, `updated_at`, `servings_checked_at` untouched; down drops
+  the column, nothing is lost). Those recipes show no «Bisher: …» remark. A kind change («Stück»/«Liter»/«dl» on a
+  portions recipe → yield) is never made by the migration: they stay for the unit backfill. Locally (copy of
+  2026-12-10): 140 of 402 assigned, 79 exact texts with another kind left.
+* Unit backfill (the rest of the existing recipes, a separate approved production step):
   `recipes:audit-servings --unit-proposals=storage/app/servings-units.json` writes `Servings::unitProposal()` for
-  every recipe without unit (`unit_after`, `kind_after` = the unit's kind, all before values, `match`: `exact`,
+  every recipe still without unit (the migration's exact matches are skipped) (`unit_after`, `kind_after` = the unit's kind, all before values, `match`: `exact`,
   `partial` (first word only, listed for a check) or `empty` (no text, portions → `portion`)) and lists the
   recipes no unit fits (also in `servings-units.unmapped.json`; locally 2026-12: Stollen, 100g-Säckli, Säckli à 20
   Stk., Würste) for a manual decision (add a proposal line or edit the recipe). Review the lines whose kind changes
@@ -703,8 +710,13 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
 
 * Owner decision 2026-12: three single values in minutes, no ranges: `recipes.prep_minutes` («Vorbereiten», active
   preparation), `cook_minutes` («Kochen», active cooking/baking), `wait_minutes` («Wartezeit»: rest, bake unattended,
-  chill, rise, marinate); nullable unsigned integers, 0–10080 (`App\Services\RecipeTimes::MAX_MINUTES`). Schema only
-  (migration `2026_12_24_100000`): existing recipes keep their total and get no parts.
+  chill, rise, marinate); nullable unsigned integers, 0–10080 (`App\Services\RecipeTimes::MAX_MINUTES`). Schema
+  (migration `2026_12_24_100000`), then a data step (owner decision 2026-12-24, `2026_12_24_100100_copy_total_time_to_cook_minutes`):
+  existing recipes keep their total and also get it as «Kochen» (`cook_minutes`) where no part is set and the total is
+  above 0; «Vorbereiten»/«Wartezeit» stay empty (no guessing), `updated_at` untouched. The total then equals the sum,
+  so it keeps following the parts (shorter cooking lowers it, an added preparation time raises it) until it is set by
+  hand. down() clears `cook_minutes` only where it still equals the total and preparation/waiting are empty (also a cooking
+  time edited later while it is the only part: the total follows it, so it looks the same). Locally (copy of 2026-12-10): 103 of 402.
 * `preparation_time` («Zubereitungszeit», time column, cast `datetime:H:i`, max 23:59) stays the total and keeps its
   meaning everywhere (quick filter ≤ 30 min, cards, list, API, MCP, export). `Recipe::booted()` `saving`: an empty
   total becomes the sum of the parts and follows them while it still equals their previous sum; a total set by hand

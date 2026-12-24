@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\ServingsKind;
 use App\Enums\ServingUnit;
+use App\Filament\Resources\Recipes\Pages\EditRecipe;
 use App\Mcp\McpPermission;
 use App\Mcp\Servers\RecipesServer;
 use App\Mcp\Tools\ListVocabularyTool;
@@ -16,6 +17,7 @@ use Illuminate\Testing\PendingCommand;
 use Laravel\Mcp\Server\Registrar;
 use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class ServingUnitTest extends TestCase
@@ -157,6 +159,21 @@ class ServingUnitTest extends TestCase
             ->assertOk()
             ->assertSee('"serving_units"')
             ->assertSee('"key":"loaf_tin"');
+    }
+
+    public function test_the_editor_shows_the_previous_text_only_without_a_unit(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $assigned = $this->recipe(['servings' => 1, 'serving_type' => 'Kuchen', 'serving_unit' => ServingUnit::Cake]);
+        $legacy = $this->recipe(['servings' => 46, 'serving_type' => 'Stück']);
+
+        Livewire::test(EditRecipe::class, ['record' => $assigned->getRouteKey()])
+            ->assertFormSet(['serving_unit' => ServingUnit::Cake->value])
+            ->assertDontSee('Previously:')
+            ->assertDontSee('Kuchen (suggestion');
+
+        Livewire::test(EditRecipe::class, ['record' => $legacy->getRouteKey()])
+            ->assertSee('Previously: «Stück» (suggestion: Stück).');
     }
 
     public function test_the_unit_backfill_proposes_applies_and_reverts(): void
