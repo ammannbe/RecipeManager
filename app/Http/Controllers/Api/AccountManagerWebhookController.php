@@ -96,8 +96,11 @@ class AccountManagerWebhookController extends Controller
             /** @var array{user: array{sub: string}} $deleted */
             $deleted = Validator::make($data, ['user.sub' => ['required', 'string', 'max:255']])->validate();
 
+            // Optional choice of the deleting admin (transfer|delete); missing or unknown = USER_DELETION_SHARED_HANDOVER.
+            $sharedContent = is_string($data['shared_content'] ?? null) ? $data['shared_content'] : null;
+
             if ($this->accept($event)) {
-                DeleteAccountManagerUser::dispatch($deleted['user']['sub']);
+                DeleteAccountManagerUser::dispatch($deleted['user']['sub'], $sharedContent);
             }
 
             return response()->noContent();

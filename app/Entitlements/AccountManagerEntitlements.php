@@ -42,14 +42,15 @@ class AccountManagerEntitlements
     }
 
     /**
-     * Webhook user.deleted: the user and their private contents are deleted (unknown subjects: nothing).
+     * Webhook user.deleted: the user and their private contents are deleted (unknown subjects: nothing). Shared
+     * cookbooks follow the optional `shared_content` of the event (transfer|delete), otherwise the setting.
      */
-    public function handleDeleted(string $sub): void
+    public function handleDeleted(string $sub, ?string $sharedContent = null): void
     {
         $user = User::withTrashed()->where('oidc_sub', $sub)->first();
 
         if ($user !== null) {
-            app(UserDeletion::class)->delete($user);
+            app(UserDeletion::class)->delete($user, $sharedContent);
         }
     }
 
