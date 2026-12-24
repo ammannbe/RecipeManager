@@ -360,7 +360,9 @@ JSON API for the companion app "Shoppinglist", secured with Laravel Passport
   Photos are never exposed.
 * Ingredient text and scaling mirror the recipe page (`recipes/show.blade.php`, `recipeServings`
   in `app.js`); alternatives (`ingredient_id`) are returned as `alternatives` of their parent.
-* Servings fields (search and detail, additive): `servings`, `serving_type`, `servings_unit` (= `serving_type`),
+* Servings fields (search and detail, additive): `servings`, `serving_type` and `servings_unit` (both the unit's
+  German label for the servings, or the legacy text of a recipe without unit), `servings_unit_key` (`App\Enums\ServingUnit`
+  key or null; the list with labels, kind and scaling is `GET /api/vocabulary` `serving_units`, MCP `list-vocabulary`),
   `servings_kind` (`portions`|`batch`|`yield`) and `portions_per_batch` (portions one unit feeds, batch only, else null).
   `?servings=` keeps scaling by wanted ÷ `servings` for every kind; for batch recipes a consumer asks for whole
   units, e.g. `ceil(persons / portions_per_batch)` trays; `yield` recipes (46 Stück, 4 Gläser) are never scaled by
@@ -628,7 +630,22 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
 
 ## Servings
 
-* `recipes.servings` decimal(5,1) (half portions, default 4 kept), `serving_type` free text (max 20),
+* `recipes.serving_unit` (`App\Enums\ServingUnit`, owner decision 2026-12: a selection from a fixed list, no free
+  text, no "other"): stable English keys with German singular/plural labels (content like ingredient units, not
+  translated), each implying the kind and the scaling (`catalog()`: key, singular, plural, kind, `scaling`
+  `persons`|`whole_units`|`multiple`). Portions: `portion` (also «Personen»); batch: `tray`, `springform`, `loaf_tin`
+  (Cakeform/Kastenform), `tin` (Form), `gugelhopf`, `cake`, `bread` (also «Laib»), `braid` (Zopf); yield: `piece`,
+  `jar`, `bar` (Tafel), `bottle`, `tub` (Becher), `litre`, `decilitre`. The kind always follows the unit
+  (`Recipe::booted()` `saving`; MCP, import and apply-servings refuse a different kind instead of overriding it).
+  Legacy text: `ServingUnit::fromText()` maps exact synonyms only (API, MCP, JSON import: anything else is refused
+  with the list of keys), `fromTextLoosely()` also the first word («Gläser à 220 g» → jar, `partial`) for the backfill.
+  Editor: grouped select «Einheit» (required for new recipes and once chosen; legacy recipes without unit stay
+  savable and show «Bisher: «…» (Vorschlag: …)»), no kind select any more; list filter «Einheit» incl. «Noch nicht
+  gewählt». A recipe with a unit is labelled and reviewed by the unit only (`Servings::unitLabelFor()`, `typeText()`,
+  `reasons()`, `scopeNeedsServingsReview()` check the legacy text only without unit).
+* `recipes.serving_type` (max 20) is the legacy free text: read-only, kept until the approved unit backfill is done
+  (nothing is lost), new recipes and imports leave it empty; drop it in a later migration.
+* `recipes.servings` decimal(5,1) (half portions, default 4 kept),
   `servings_kind` (`App\Enums\ServingsKind`): `portions` (default, scaled by persons), `batch` (fixed units Blech,
   Form/Springform/Cakeform, Gugelhopf, Laib, Kuchen, Zopf, Brot, scaled in whole units, with `portions_per_batch`)
   and `yield` (owner decision 2026-12: Stück, Gläser, Tafeln, Liter/dl, Flaschen, Guetzli, Säckli … one batch
@@ -640,10 +657,13 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   JSON has `servings_kind`), MCP `update-recipe` (also an explicit `servings_kind`) and the form (live). Migration
   `2026_12_10_090100_flag_batch_servings` ran `recipes:flag-batch-servings` once; yields are never set by a migration
   (see the kind backfill below).
-* JSON import/export: optional `servings_kind` and `portions_per_batch` (export writes both, import validates them,
-  `portions_per_batch` only for batch); without a kind the type decides. The AI schema stays without them.
-* Filament: kind select, "Portions per unit" only for batch, the servings field is labelled «Ausbeute» for yields,
-  serving type with a datalist, servings 0.5–999; table column "Servings" («46 Stück», «Ausbeute, nicht pro
+* JSON import/export: `serving_unit` (key; null = `portion`), older `serving_type` text only as exact synonym
+  (`RecipeJsonValidator::checkServingUnit()`: unknown text is refused, with a suggestion for partial matches),
+  optional `servings_kind` (must agree with the unit) and `portions_per_batch` (only for batch). The export writes
+  the key, the label as `serving_type` (older importers), the kind and portions per unit. The AI schema has
+  `serving_unit` as enum of the keys.
+* Filament: unit select, "Portions per unit" only for batch units, the servings field is labelled «Ausbeute» for
+  yields, servings 0.5–999; table column "Servings" («46 Stück», «Ausbeute, nicht pro
   Person»), filters «Portionen prüfen» and kind. Recipe page: «für 4 Portionen»; batch recipes show a tray icon, step
   in whole units («2 Bleche») and «≈ 24 Portionen» with `portions_per_batch`; yields show a jar icon, «ergibt 46 Stück»
   and step as a multiple (×½, ×1, ×2 … → «92 Stück», hint «× 2»; `fixedYield` in `recipeServings`).
@@ -662,12 +682,28 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   recipe row only (its own `updated_at`, no ingredients). Every change goes to `recipe_servings_changes`
   (before/after JSON, reason, source file, batch uuid, `applied_at`, `reverted_at`); undo a run with
   `recipes:apply-servings --revert=<batch> [--dry-run]` (only where the values still equal `after`).
+* Exact matches in the migration (owner decision 2026-12-24): `2026_12_24_090000_add_serving_unit_to_recipes_table`
+  sets `serving_unit` where the legacy text is a unit 1:1 (`ServingUnit::fromText()`: key or exact synonym,
+  case-insensitive, trimmed; «Kuchen», «Blech», «Laib», «Personen»; never partial or fuzzy) and the unit's kind is the
+  recipe's current kind (query builder: `serving_type`, kind, `updated_at`, `servings_checked_at` untouched; down drops
+  the column, nothing is lost). Those recipes show no «Bisher: …» remark. A kind change («Stück»/«Liter»/«dl» on a
+  portions recipe → yield) is never made by the migration: they stay for the unit backfill. Locally (copy of
+  2026-12-10): 140 of 402 assigned, 79 exact texts with another kind left.
+* Unit backfill (the rest of the existing recipes, a separate approved production step):
+  `recipes:audit-servings --unit-proposals=storage/app/servings-units.json` writes `Servings::unitProposal()` for
+  every recipe still without unit (the migration's exact matches are skipped) (`unit_after`, `kind_after` = the unit's kind, all before values, `match`: `exact`,
+  `partial` (first word only, listed for a check) or `empty` (no text, portions → `portion`)) and lists the
+  recipes no unit fits (also in `servings-units.unmapped.json`; locally 2026-12: Stollen, 100g-Säckli, Säckli à 20
+  Stk., Würste) for a manual decision (add a proposal line or edit the recipe). Review the lines whose kind changes
+  (e.g. 4 Stück Cordon bleu → `portion`), then `recipes:apply-servings <file> --dry-run`, apply, `--revert=<batch>`
+  to undo. apply-servings knows `unit_before`/`unit_after`; change rows before the unit list have no `serving_unit`.
+  It supersedes the kind backfill below (the unit sets the kind).
 * Kind backfill by unit (existing recipes, a separate approved production step): `recipes:audit-servings
   --reason=yield_type_as_portions --reason=batch_type_as_portions --proposals=storage/app/servings-kinds.json` writes
   `Servings::kindProposal()` for portions recipes whose type implies another kind (all before values plus name and URL
   for the review); delete the lines that are portions after all (4 Stück Cordon bleu), then
   `recipes:apply-servings storage/app/servings-kinds.json --dry-run`, apply, `--revert=<batch>` to undo.
-  Tests `RecipeServingsTest`, `RecipeJsonExportTest`, `McpServerTest`.
+  Tests `RecipeServingsTest`, `ServingUnitTest`, `RecipeJsonExportTest`, `McpServerTest`.
 
 ## Number format
 

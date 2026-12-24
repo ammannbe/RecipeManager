@@ -73,6 +73,7 @@ class ApiRecipeSearchTest extends TestCase
                 'servings' => 4,
                 'serving_type' => 'Portionen',
                 'servings_unit' => 'Portionen',
+                'servings_unit_key' => null,
                 'servings_kind' => 'portions',
                 'portions_per_batch' => null,
                 'preparation_time' => '01:15',

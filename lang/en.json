@@ -533,5 +533,18 @@
     "makes": "makes",
     "Smaller batch": "Smaller batch",
     "Larger batch": "Larger batch",
-    "Yield": "Yield"
+    "Yield": "Yield",
+    "Serving unit": "Serving unit",
+    "Previous serving type": "Previous serving type",
+    "Not chosen yet": "Not chosen yet",
+    "Whole units: scaled in whole units only (1, 2, 3 …).": "Whole units: scaled in whole units only (1, 2, 3 …).",
+    "Yield: what one batch makes, never scaled by persons, only as a multiple of the recipe.": "Yield: what one batch makes, never scaled by persons, only as a multiple of the recipe.",
+    "Portions: scaled by the number of persons.": "Portions: scaled by the number of persons.",
+    "Previously: «:text» (suggestion: :unit).": "Previously: «:text» (suggestion: :unit).",
+    "Previously: «:text» (no matching unit, please choose).": "Previously: «:text» (no matching unit, please choose).",
+    "The serving unit must be one of: :values.": "The serving unit must be one of: :values.",
+    "Unknown serving type «:type». Use \"serving_unit\" with one of: :values (maybe \":unit\").": "Unknown serving type «:type». Use \"serving_unit\" with one of: :values (maybe \":unit\").",
+    "Unknown serving type «:type». Use \"serving_unit\" with one of: :values.": "Unknown serving type «:type». Use \"serving_unit\" with one of: :values.",
+    "The servings kind \":kind\" does not fit the serving unit \":unit\" (:expected). Leave the kind out, it follows the unit.": "The servings kind \":kind\" does not fit the serving unit \":unit\" (:expected). Leave the kind out, it follows the unit.",
+    "The servings kind \":kind\" needs a serving unit (\"serving_unit\") of that kind.": "The servings kind \":kind\" needs a serving unit (\"serving_unit\") of that kind."
 }

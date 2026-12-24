@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ServingUnit;
 use App\Models\Author;
 use App\Models\Category;
 use App\Models\Cookbook;
@@ -72,7 +73,9 @@ class RecipeJsonImportTest extends TestCase
         $this->assertSame('Dessert', $recipe->category->name);
         $this->assertSame('Omas Backbuch', $recipe->cookbook?->name);
         $this->assertSame(8.0, $recipe->servings);
-        $this->assertSame('Stück', $recipe->serving_type);
+        // The unit from the fixed list; the free text is not stored any more.
+        $this->assertSame(ServingUnit::Piece, $recipe->serving_unit);
+        $this->assertNull($recipe->serving_type);
         $this->assertSame('normal', $recipe->complexity->value);
         $this->assertSame('01:15', $recipe->preparation_time?->format('H:i'));
         $this->assertStringContainsString('<ol>', $recipe->instructions);

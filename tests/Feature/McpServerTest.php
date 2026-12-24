@@ -6,6 +6,7 @@ use App\Ai\RecipeAssistant;
 use App\Enums\Measure;
 use App\Enums\PhotoAiMark;
 use App\Enums\ServingsKind;
+use App\Enums\ServingUnit;
 use App\Filament\Pages\ConnectedAiClients;
 use App\Mail\LookupRequestedMail;
 use App\Mcp\McpPermission;
@@ -270,17 +271,20 @@ class McpServerTest extends TestCase
         $this->assertSame(4.0, $own->fresh()->servings);
         $this->assertStringContainsString('&lt;b&gt;', (string) $own->fresh()->instructions);
 
-        // A fixed batch unit as serving type makes a batch recipe.
+        // The unit from the list sets the kind; older clients may send an exact label as text.
         RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings' => 1, 'serving_type' => 'Springform'])->assertOk();
+        $this->assertSame(ServingUnit::Springform, $own->fresh()->serving_unit);
         $this->assertSame(ServingsKind::Batch, $own->fresh()->servings_kind);
-
-        // Pieces, jars, litres … turn a portions recipe into a yield; a kind can also be given.
-        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings_kind' => 'portions'])->assertOk();
-        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings' => 4, 'serving_type' => 'Gläser'])->assertOk();
+        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings' => 4, 'serving_unit' => 'jar'])->assertOk();
         $this->assertSame(ServingsKind::Yield, $own->fresh()->servings_kind);
-        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings_kind' => 'batch'])->assertOk();
-        $this->assertSame(ServingsKind::Batch, $own->fresh()->servings_kind);
+
+        // No kind against the unit, no unknown text or keys.
+        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings_kind' => 'batch'])->assertHasErrors();
+        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings_kind' => 'yield'])->assertOk();
+        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'serving_type' => 'Würste'])->assertHasErrors();
+        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'serving_unit' => 'Gläser'])->assertHasErrors();
         RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings_kind' => 'pieces'])->assertHasErrors();
+        $this->assertSame(ServingUnit::Jar, $own->fresh()->serving_unit);
 
         RecipesServer::tool(UpdateRecipeTool::class, ['id' => $foreign->id, 'name' => 'Meins'])->assertHasErrors();
         RecipesServer::tool(DeleteRecipeTool::class, ['id' => $foreign->id])->assertHasErrors();

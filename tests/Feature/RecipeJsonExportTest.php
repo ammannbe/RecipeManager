@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\PhotoAiMark;
 use App\Enums\ServingsKind;
+use App\Enums\ServingUnit;
 use App\Models\Category;
 use App\Models\Cookbook;
 use App\Models\Food;
@@ -85,7 +86,7 @@ class RecipeJsonExportTest extends TestCase
         );
     }
 
-    public function test_the_servings_kind_round_trips_and_follows_the_type_without_it(): void
+    public function test_the_serving_unit_round_trips_and_sets_the_kind(): void
     {
         $this->seedLookups();
         $user = User::factory()->admin()->create();
@@ -95,31 +96,54 @@ class RecipeJsonExportTest extends TestCase
             $user
         );
 
-        // Without a kind (AI import, older exports): by the serving type. The example's "Stück" is a yield.
+        // The example's "piece" is a yield; the export writes the key and the label (older importers).
         $cake = $import(RecipeJsonSchema::example());
+        $this->assertSame(ServingUnit::Piece, $cake->serving_unit);
         $this->assertSame(ServingsKind::Yield, $cake->servings_kind);
 
         $exported = app(RecipeJsonExporter::class)->toArray($cake);
+        $this->assertSame('piece', $exported['serving_unit']);
+        $this->assertSame('Stück', $exported['serving_type']);
         $this->assertSame('yield', $exported['servings_kind']);
         $this->assertNull($exported['portions_per_batch']);
 
-        // A kind set by hand survives the round trip, also against the type.
-        $cake->update(['servings_kind' => ServingsKind::Portions]);
-        $copy = $import([...app(RecipeJsonExporter::class)->toArray($cake), 'name' => 'Apfelkuchen 2']);
-        $this->assertSame(ServingsKind::Portions, $copy->servings_kind);
+        $copy = $import([...$exported, 'name' => 'Apfelkuchen 2']);
+        $this->assertSame(ServingUnit::Piece, $copy->serving_unit);
 
-        $tray = $import([...RecipeJsonSchema::example(), 'name' => 'Blechkuchen', 'servings' => 1, 'serving_type' => 'Blech', 'servings_kind' => 'batch', 'portions_per_batch' => 12]);
+        // Older JSON: an exact label as serving_type text still works, with a matching kind.
+        $tray = $import([...RecipeJsonSchema::example(), 'serving_unit' => null, 'name' => 'Blechkuchen', 'servings' => 1, 'serving_type' => 'Blech', 'servings_kind' => 'batch', 'portions_per_batch' => 12]);
+        $this->assertSame(ServingUnit::Tray, $tray->serving_unit);
         $this->assertSame(ServingsKind::Batch, $tray->servings_kind);
         $this->assertSame(12.0, $tray->portions_per_batch);
         $this->assertSame(12, app(RecipeJsonExporter::class)->toArray($tray)['portions_per_batch']);
 
         // Portions per unit only for batches.
-        $jam = $import([...RecipeJsonSchema::example(), 'name' => 'Konfitüre', 'serving_type' => 'Gläser', 'portions_per_batch' => 12]);
+        $jam = $import([...RecipeJsonSchema::example(), 'serving_unit' => null, 'name' => 'Konfitüre', 'serving_type' => 'Gläser', 'portions_per_batch' => 12]);
+        $this->assertSame(ServingUnit::Jar, $jam->serving_unit);
         $this->assertSame(ServingsKind::Yield, $jam->servings_kind);
         $this->assertNull($jam->portions_per_batch);
 
-        $this->expectException(ValidationException::class);
-        app(RecipeJsonValidator::class)->validate((string) json_encode([...RecipeJsonSchema::example(), 'servings_kind' => 'pieces']));
+        // Without any unit: portions.
+        $soup = $import([...RecipeJsonSchema::example(), 'serving_unit' => null, 'name' => 'Suppe']);
+        $this->assertSame(ServingUnit::Portion, $soup->serving_unit);
+
+        $errors = function (array $data): array {
+            try {
+                app(RecipeJsonValidator::class)->validate((string) json_encode($data));
+            } catch (ValidationException $e) {
+                return $e->errors()['json'];
+            }
+
+            return [];
+        };
+
+        // Unknown text, unknown keys and a kind against the unit are refused, never dropped silently.
+        $this->assertStringContainsString('«Säckli à 20 Stk.»', implode(' ', $errors([...RecipeJsonSchema::example(), 'serving_unit' => null, 'serving_type' => 'Säckli à 20 Stk.'])));
+        $this->assertStringContainsString('"jar"', implode(' ', $errors([...RecipeJsonSchema::example(), 'serving_unit' => null, 'serving_type' => 'Gläser à 220 g'])));
+        $this->assertNotSame([], $errors([...RecipeJsonSchema::example(), 'serving_unit' => 'Stück']));
+        $this->assertNotSame([], $errors([...RecipeJsonSchema::example(), 'servings_kind' => 'portions']));
+        $this->assertNotSame([], $errors([...RecipeJsonSchema::example(), 'servings_kind' => 'pieces']));
+        $this->assertNotSame([], $errors([...RecipeJsonSchema::example(), 'serving_unit' => null, 'servings_kind' => 'batch']));
     }
 
     public function test_the_export_omits_photos_by_default(): void

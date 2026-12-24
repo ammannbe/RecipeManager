@@ -507,7 +507,7 @@
     "The link could not be copied. Copy it from here:": "Der Link konnte nicht kopiert werden. Kopiere ihn hier:",
     "Private recipe: the link only works for signed-in people with access.": "Privates Rezept: Der Link funktioniert nur für angemeldete Personen mit Zugriff.",
     "Portions (scalable)": "Portionen (skalierbar)",
-    "Whole units (tray, tin, loaf …)": "Ganze Einheiten (Blech, Form, Laib …)",
+    "Whole units (tray, tin, loaf …)": "Ganze Einheiten (Blech, Form, Brot …)",
     "Number of units, e.g. 1 tray.": "Anzahl Einheiten, z. B. 1 Blech.",
     "Kind of servings": "Art der Menge",
     "Portions per unit": "Portionen pro Einheit",
@@ -533,5 +533,18 @@
     "makes": "ergibt",
     "Smaller batch": "Kleinere Menge",
     "Larger batch": "Grössere Menge",
-    "Yield": "Ausbeute"
+    "Yield": "Ausbeute",
+    "Serving unit": "Einheit",
+    "Previous serving type": "Bisherige Portionsart",
+    "Not chosen yet": "Noch nicht gewählt",
+    "Whole units: scaled in whole units only (1, 2, 3 …).": "Ganze Einheiten: nur in ganzen Einheiten umgerechnet (1, 2, 3 …).",
+    "Yield: what one batch makes, never scaled by persons, only as a multiple of the recipe.": "Ausbeute: was ein Rezept ergibt, nie nach Personen umgerechnet, nur als Vielfaches des Rezepts.",
+    "Portions: scaled by the number of persons.": "Portionen: werden nach der Anzahl Personen umgerechnet.",
+    "Previously: «:text» (suggestion: :unit).": "Bisher: «:text» (Vorschlag: :unit).",
+    "Previously: «:text» (no matching unit, please choose).": "Bisher: «:text» (keine passende Einheit, bitte wählen).",
+    "The serving unit must be one of: :values.": "Die Einheit muss eine von diesen sein: :values.",
+    "Unknown serving type «:type». Use \"serving_unit\" with one of: :values (maybe \":unit\").": "Unbekannte Portionsart «:type». Verwende \"serving_unit\" mit einem von: :values (vielleicht \":unit\").",
+    "Unknown serving type «:type». Use \"serving_unit\" with one of: :values.": "Unbekannte Portionsart «:type». Verwende \"serving_unit\" mit einem von: :values.",
+    "The servings kind \":kind\" does not fit the serving unit \":unit\" (:expected). Leave the kind out, it follows the unit.": "Die Art der Menge \":kind\" passt nicht zur Einheit \":unit\" (:expected). Lass die Art weg, sie folgt der Einheit.",
+    "The servings kind \":kind\" needs a serving unit (\"serving_unit\") of that kind.": "Die Art der Menge \":kind\" braucht eine Einheit (\"serving_unit\") dieser Art."
 }

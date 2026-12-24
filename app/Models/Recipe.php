@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\AsDocuments;
 use App\Enums\Complexity;
 use App\Enums\ServingsKind;
+use App\Enums\ServingUnit;
 use App\Services\Servings;
 use App\Traits\Searchable;
 use Database\Factories\RecipeFactory;
@@ -33,6 +34,7 @@ class Recipe extends Model
         'is_public',
         'servings',
         'serving_type',
+        'serving_unit',
         'servings_kind',
         'portions_per_batch',
         'complexity',
@@ -44,6 +46,7 @@ class Recipe extends Model
     protected $casts = [
         'is_public' => 'boolean',
         'servings' => 'float',
+        'serving_unit' => ServingUnit::class,
         'servings_kind' => ServingsKind::class,
         'portions_per_batch' => 'float',
         'servings_checked_at' => 'datetime',
@@ -59,12 +62,17 @@ class Recipe extends Model
     /**
      * Servings fields whose change clears the confirmation (servings_checked_at).
      */
-    public const SERVINGS_FIELDS = ['servings', 'serving_type', 'servings_kind', 'portions_per_batch'];
+    public const SERVINGS_FIELDS = ['servings', 'serving_type', 'serving_unit', 'servings_kind', 'portions_per_batch'];
 
     protected static function booted(): void
     {
         // A confirmation covers the values that were confirmed (saveQuietly() skips this on purpose).
         static::saving(function (Recipe $recipe): void {
+            // The kind always follows the unit (no inconsistent combination, whatever the source).
+            if ($recipe->serving_unit !== null) {
+                $recipe->servings_kind = $recipe->serving_unit->kind();
+            }
+
             if ($recipe->exists && $recipe->isDirty(self::SERVINGS_FIELDS) && ! $recipe->isDirty('servings_checked_at')) {
                 $recipe->servings_checked_at = null;
             }
@@ -87,7 +95,7 @@ class Recipe extends Model
     /**
      * Recipes whose servings need a human look (the «Check servings» filter): no servings,
      * portions recipes with 1 or less, 20 or more (not for yields), or a kind that does not fit
-     * the serving type; never once confirmed (servings_checked_at, cleared when the servings
+     * the legacy serving type (only without a unit: a unit sets the kind); never once confirmed (servings_checked_at, cleared when the servings
      * change). Mirrors Servings::needsReview() (Servings::REVIEW_REASONS).
      *
      * @param  Builder<$this>  $query
@@ -105,13 +113,13 @@ class Recipe extends Model
                 ->orWhere('recipes.servings', '<=', 0)
                 ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', $portions)->where('recipes.servings', '<=', Servings::MIN_PORTIONS))
                 ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', '!=', $yield)->where('recipes.servings', '>=', Servings::LARGE_SERVINGS))
-                ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', $portions)->whereRaw('recipes.serving_type regexp ?', ['(?i)'.Servings::BATCH_PATTERN]))
-                ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', $batch)->where(
+                ->orWhere(fn (Builder $query) => $query->whereNull('recipes.serving_unit')->where('recipes.servings_kind', $portions)->whereRaw('recipes.serving_type regexp ?', ['(?i)'.Servings::BATCH_PATTERN]))
+                ->orWhere(fn (Builder $query) => $query->whereNull('recipes.serving_unit')->where('recipes.servings_kind', $batch)->where(
                     fn (Builder $query) => $query->whereNull('recipes.serving_type')
                         ->orWhere('recipes.serving_type', '')
                         ->orWhereRaw('recipes.serving_type regexp ?', ['(?i)'.Servings::PORTION_PATTERN]),
                 ))
-                ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', $yield)->where(
+                ->orWhere(fn (Builder $query) => $query->whereNull('recipes.serving_unit')->where('recipes.servings_kind', $yield)->where(
                     fn (Builder $query) => $query->whereNull('recipes.serving_type')
                         ->orWhere('recipes.serving_type', '')
                         ->orWhereRaw('recipes.serving_type regexp ?', ['(?i)'.Servings::PERSONS_PATTERN]),
