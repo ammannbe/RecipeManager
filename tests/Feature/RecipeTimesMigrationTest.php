@@ -85,7 +85,7 @@ class RecipeTimesMigrationTest extends TestCase
         $this->migration('down');
 
         $this->assertSame([null, null, null], $this->parts($legacy));
-        $this->assertSame('01:30', $legacy->fresh()->preparation_time?->format('H:i'));
+        $this->assertSame(90, RecipeTimes::totalMinutes($legacy->fresh()));
         $this->assertSame([10, 20, null], $this->parts($short));
         $this->assertSame([15, null, null], $this->parts($withPrep));
         $this->assertSame([null, 20, null], $this->parts($withCook), 'set by hand (not the total): kept');

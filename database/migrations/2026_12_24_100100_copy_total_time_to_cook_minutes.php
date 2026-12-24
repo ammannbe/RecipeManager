@@ -19,7 +19,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $this->recipes(function (object $recipe, int $total): void {
+        $this->recipes(function (stdClass $recipe, int $total): void {
             if ($recipe->cook_minutes === null && $total > 0) {
                 DB::table('recipes')->where('id', $recipe->id)->update(['cook_minutes' => $total]);
             }
@@ -28,7 +28,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        $this->recipes(function (object $recipe, int $total): void {
+        $this->recipes(function (stdClass $recipe, int $total): void {
             if ($recipe->cook_minutes !== null && (int) $recipe->cook_minutes === $total) {
                 DB::table('recipes')->where('id', $recipe->id)->update(['cook_minutes' => null]);
             }
@@ -38,7 +38,7 @@ return new class extends Migration
     /**
      * Every recipe with a total and neither preparation nor waiting time, with its total in minutes.
      *
-     * @param  callable(object, int): void  $callback
+     * @param  callable(stdClass, int): void  $callback
      */
     private function recipes(callable $callback): void
     {
