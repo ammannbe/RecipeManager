@@ -785,8 +785,13 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   Screen Wake Lock (re-requested on `visibilitychange`, status chip, «nicht unterstützt» fallback), optional
   Fullscreen API, parallel timers (keep running across steps and reloads via `endsAt`; WebAudio beep, no audio file,
   unlocked by the first tap, a hint asks for one after a reload; `navigator.vibrate`; ⏰ in the title), ingredient
-  checklist panel (`recipes.partials.ingredient` with `checklist`, `recipeServings` with `start`, shared
-  `recipes.partials.unit-mode-select`). Step, checks and timers in `localStorage` `cookingMode:<recipe id>`. Works
+  checklist panel (`recipes.partials.ingredient` with `checklist`, 44 px rows, `recipeServings` with `start`, shared
+  `recipes.partials.unit-mode-select`). Layout of the panel is CSS only (owner request 2026-12-24): one `<aside
+  id="cook-ingredients">` outside `<main>` (swipes are handled on the step only), a column beside the step with
+  timers and Back/Next under the step where there is room (Tailwind variant `cook-wide` in `app.css`: width ≥ 900 px
+  and height ≥ 560 px, i.e. tablet landscape and desktop, not phones in landscape), otherwise the sheet opened by
+  «Zutaten» (`showIngredients` → `data-open`). `WIDE_QUERY` in `cooking-mode.js` is the same query and only switches
+  the dialog role/`aria-modal` and closes an open sheet when the window gets wide; keep both in sync (tested). Step, checks and timers in `localStorage` `cookingMode:<recipe id>`. Works
   offline once loaded (no requests after load); it does not depend on a service worker, a later one can cache the
   page like the recipe page. Tests `CookingModeTest`.
 * Navigation `partials/nav.blade.php` (`siteNav`): desktop (≥ md) text links Recipes / Season
