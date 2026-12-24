@@ -21,6 +21,10 @@ return [
     |
     | Private (unshared) cookbooks and recipes without cookbook are always deleted.
     |
+    | This is the default only: the deleting admin's choice wins (the optional
+    | `shared_content` transfer|delete of user.deleted, or the radio of
+    | "Delete account permanently" on the author page); see UserDeletion::mode().
+    |
     */
 
     'deletion' => [

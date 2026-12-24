@@ -7,6 +7,7 @@ use App\Entitlements\Entitlements;
 use App\Filament\Auth\Login;
 use App\Filament\Resources\Authors\Pages\EditAuthor;
 use App\Filament\Resources\Authors\Pages\ListAuthors;
+use App\Jobs\DeleteAccountManagerUser;
 use App\Models\AccountManagerWebhookEvent;
 use App\Models\Author;
 use App\Models\Cookbook;
@@ -23,12 +24,14 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\PendingCommand;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Concerns\MocksOidcProvider;
 use Tests\TestCase;
@@ -480,6 +483,63 @@ class AccountManagerEntitlementsTest extends TestCase
         $this->assertSame($member->author_id, $shared->fresh()?->author_id);
         $this->assertSame($member->author_id, $recipe->fresh()?->author_id);
         $this->assertNull(Cookbook::withTrashed()->find($private->id));
+    }
+
+    /**
+     * @return array<string, array{string, mixed, bool}>
+     */
+    public static function sharedContentPrecedence(): array
+    {
+        return [
+            'transfer chosen, setting delete' => ['delete', 'transfer', true],
+            'delete chosen, setting transfer' => ['transfer', 'delete', false],
+            'no choice, setting transfer' => ['transfer', null, true],
+            'no choice, setting delete' => ['delete', null, false],
+            'unknown choice, setting transfer' => ['transfer', 'archive', true],
+            'unknown choice, setting delete' => ['delete', 'archive', false],
+            'not a string, setting transfer' => ['transfer', ['transfer'], true],
+        ];
+    }
+
+    #[DataProvider('sharedContentPrecedence')]
+    public function test_user_deleted_follows_shared_content_before_the_setting(string $setting, mixed $choice, bool $handedOver): void
+    {
+        config(['users.deletion.shared_cookbooks' => $setting]);
+        $member = User::factory()->create();
+        $shared = Cookbook::factory()->create(['author_id' => $this->user->author_id, 'name' => 'Geteilt']);
+        app(CookbookSharing::class)->addMember($shared, $member, ['can_read' => true]);
+        $recipe = Recipe::factory()->create(['cookbook_id' => $shared->id, 'author_id' => $this->user->author_id, 'name' => 'Bleibt']);
+        $private = Cookbook::factory()->create(['author_id' => $this->user->author_id, 'name' => 'Privat']);
+        $this->store($this->user, 'active');
+        $data = ['user' => ['sub' => 'sub-123']];
+
+        if ($choice !== null) {
+            $data['shared_content'] = $choice;
+        }
+
+        $this->webhook('user.deleted', $data)->assertNoContent();
+
+        $this->assertNull(User::withTrashed()->find($this->user->id));
+        $this->assertNull(Cookbook::withTrashed()->find($private->id));
+
+        if ($handedOver) {
+            $this->assertSame($member->author_id, $shared->fresh()?->author_id);
+            $this->assertSame($member->author_id, $recipe->fresh()?->author_id);
+        } else {
+            $this->assertNull(Cookbook::withTrashed()->find($shared->id));
+            $this->assertNull(Recipe::withTrashed()->find($recipe->id));
+        }
+    }
+
+    public function test_user_deleted_queues_the_choice_with_the_job(): void
+    {
+        Queue::fake();
+
+        $this->webhook('user.deleted', ['user' => ['sub' => 'sub-123'], 'shared_content' => 'transfer'])->assertNoContent();
+        $this->webhook('user.deleted', ['user' => ['sub' => 'sub-456']])->assertNoContent();
+
+        Queue::assertPushed(DeleteAccountManagerUser::class, fn (DeleteAccountManagerUser $job): bool => $job->sub === 'sub-123' && $job->sharedContent === 'transfer');
+        Queue::assertPushed(DeleteAccountManagerUser::class, fn (DeleteAccountManagerUser $job): bool => $job->sub === 'sub-456' && $job->sharedContent === null);
     }
 
     public function test_user_deleted_never_touches_users_without_a_linked_sign_in(): void

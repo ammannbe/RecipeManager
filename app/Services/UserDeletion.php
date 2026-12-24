@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Cookbook;
 use App\Models\Recipe;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Passport\Passport;
@@ -14,9 +15,11 @@ use Laravel\Passport\Passport;
  * users:prune-unverified but with contents:
  *
  * - the user's cookbooks with all their recipes and the user's recipes without cookbook, permanently with
- *   their photos. Cookbooks shared with other users or households depend on USER_DELETION_SHARED_HANDOVER
- *   (config users.deletion.shared_cookbooks): "delete" (default) deletes them too, "transfer" hands them
- *   over to another member with access (see heir()), the user's recipes in them move to the new owner;
+ *   their photos. Cookbooks shared with other users or households follow the mode of this deletion
+ *   (mode(): the choice of the deleting admin, i.e. `shared_content` of user.deleted or the panel's
+ *   "Delete account permanently", otherwise USER_DELETION_SHARED_HANDOVER, config
+ *   users.deletion.shared_cookbooks): "delete" (default) deletes them too, "transfer" hands them over to
+ *   another member with access (see heir()), the user's recipes in them move to the new owner;
  * - recipes the user added to cookbooks of others stay in those cookbooks and move to the cookbook's
  *   author, so the author of the deleted user can go;
  * - memberships in cookbooks and households (UserObserver: admin-less local households go to their
@@ -31,21 +34,39 @@ class UserDeletion
     public const TRANSFER = 'transfer';
 
     /**
-     * Whether shared cookbooks are handed over instead of deleted. Anything but "transfer" deletes (the default).
+     * The mode for shared cookbooks: a valid choice ("transfer" or "delete") wins, anything else (null, unknown
+     * values of later extensions) falls back to the setting, where anything but "transfer" deletes (the default).
      */
-    public static function transfersSharedCookbooks(): bool
+    public static function mode(?string $choice = null): string
     {
-        return config('users.deletion.shared_cookbooks') === self::TRANSFER;
+        if ($choice === self::TRANSFER || $choice === self::DELETE) {
+            return $choice;
+        }
+
+        return config('users.deletion.shared_cookbooks') === self::TRANSFER ? self::TRANSFER : self::DELETE;
     }
 
-    public function delete(User $user): void
+    /**
+     * Whether shared cookbooks are handed over instead of deleted (see mode()).
+     */
+    public static function transfersSharedCookbooks(?string $choice = null): bool
     {
-        DB::transaction(function () use ($user): void {
-            $author = $user->author;
+        return self::mode($choice) === self::TRANSFER;
+    }
+
+    /**
+     * @param  string|null  $sharedCookbooks  "transfer" | "delete" chosen for this deletion; null = the setting
+     */
+    public function delete(User $user, ?string $sharedCookbooks = null): void
+    {
+        $transfer = self::transfersSharedCookbooks($sharedCookbooks);
+
+        DB::transaction(function () use ($user, $transfer): void {
+            $author = $user->author()->withTrashed()->first();
 
             if ($author !== null) {
-                Cookbook::withTrashed()->where('author_id', $author->getKey())->get()->each(function (Cookbook $cookbook) use ($user): void {
-                    $heir = self::transfersSharedCookbooks() && ! $cookbook->trashed() ? $this->heir($cookbook, $user) : null;
+                Cookbook::withTrashed()->where('author_id', $author->getKey())->get()->each(function (Cookbook $cookbook) use ($user, $transfer): void {
+                    $heir = $transfer && ! $cookbook->trashed() ? $this->heir($cookbook, $user) : null;
 
                     if ($heir !== null) {
                         $this->transfer($cookbook, $heir);
@@ -94,6 +115,51 @@ class UserDeletion
         });
 
         Storage::disk('local')->deleteDirectory(RecipePhotos::IMPORT_DIRECTORY.'/'.$user->getKey());
+    }
+
+    /**
+     * What delete() would do in each mode, for the confirmation in the panel: the user's cookbooks (also trashed)
+     * deleted or handed over, the recipes in them (any author, also trashed) and the user's recipes without
+     * cookbook deleted or handed over, and the user's recipes in other users' cookbooks (always moved to that
+     * cookbook's author).
+     *
+     * @return array{cookbooks: int, shared_cookbooks: int, transfer: array{cookbooks_transferred: int, cookbooks_deleted: int, recipes_transferred: int, recipes_deleted: int}, delete: array{cookbooks_deleted: int, recipes_deleted: int}, recipes_moved: int}
+     */
+    public function summary(User $user): array
+    {
+        $author = $user->author()->withTrashed()->first();
+        $cookbooks = $author === null ? new Collection : Cookbook::withTrashed()->where('author_id', $author->getKey())->get();
+        $cookbookIds = $cookbooks->modelKeys();
+        $heirs = $cookbooks->reject(fn (Cookbook $cookbook): bool => $cookbook->trashed())
+            ->filter(fn (Cookbook $cookbook): bool => $this->heir($cookbook, $user) !== null)
+            ->modelKeys();
+
+        $inCookbooks = fn (array $ids): int => $ids === [] ? 0 : Recipe::withTrashed()->whereIn('cookbook_id', $ids)->count();
+        $loose = $author === null ? 0 : Recipe::withTrashed()->where('author_id', $author->getKey())->whereNull('cookbook_id')->count();
+        $moved = $author === null ? 0 : Recipe::withTrashed()
+            ->where('author_id', $author->getKey())
+            ->whereNotNull('cookbook_id')
+            ->whereNotIn('cookbook_id', $cookbookIds)
+            ->count();
+        $all = $inCookbooks($cookbookIds);
+        $transferred = $inCookbooks($heirs);
+        $shared = $cookbooks->filter(fn (Cookbook $cookbook): bool => $cookbook->members()->exists() || $cookbook->households()->exists())->count();
+
+        return [
+            'cookbooks' => $cookbooks->count(),
+            'shared_cookbooks' => $shared,
+            'transfer' => [
+                'cookbooks_transferred' => count($heirs),
+                'cookbooks_deleted' => $cookbooks->count() - count($heirs),
+                'recipes_transferred' => $transferred,
+                'recipes_deleted' => $all - $transferred + $loose,
+            ],
+            'delete' => [
+                'cookbooks_deleted' => $cookbooks->count(),
+                'recipes_deleted' => $all + $loose,
+            ],
+            'recipes_moved' => $moved,
+        ];
     }
 
     /**

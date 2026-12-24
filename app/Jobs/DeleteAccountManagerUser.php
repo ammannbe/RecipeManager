@@ -8,7 +8,8 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Webhook user.deleted of the AccountManager (docs/ENTITLEMENTS-API.md 5.2): deletes the local user
- * with this subject and their private contents (queued, so the webhook answers fast).
+ * with this subject and their private contents (queued, so the webhook answers fast). $sharedContent is the
+ * optional `shared_content` of the event (transfer|delete, see UserDeletion::mode()); null = the app setting.
  */
 class DeleteAccountManagerUser implements ShouldQueue
 {
@@ -16,10 +17,10 @@ class DeleteAccountManagerUser implements ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(public string $sub) {}
+    public function __construct(public string $sub, public ?string $sharedContent = null) {}
 
     public function handle(AccountManagerEntitlements $entitlements): void
     {
-        $entitlements->handleDeleted($this->sub);
+        $entitlements->handleDeleted($this->sub, $this->sharedContent);
     }
 }

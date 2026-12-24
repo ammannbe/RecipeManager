@@ -105,6 +105,69 @@ class UserDeletionTest extends TestCase
         $this->assertNull(Cookbook::withTrashed()->find($shared->id));
     }
 
+    public function test_the_choice_of_this_deletion_wins_over_the_setting(): void
+    {
+        $this->assertSame('delete', UserDeletion::mode());
+        $this->assertSame('transfer', UserDeletion::mode('transfer'));
+        $this->assertSame('delete', UserDeletion::mode('archive'));
+        config(['users.deletion.shared_cookbooks' => 'transfer']);
+        $this->assertSame('transfer', UserDeletion::mode());
+        $this->assertSame('delete', UserDeletion::mode('delete'));
+        $this->assertSame('transfer', UserDeletion::mode('archive'));
+
+        // Setting transfer, chosen delete: deleted.
+        $shared = $this->cookbook();
+        $this->member($shared, ['can_admin' => true]);
+        app(UserDeletion::class)->delete($this->user, UserDeletion::DELETE);
+        $this->assertNull(Cookbook::withTrashed()->find($shared->id));
+
+        // Setting delete, chosen transfer: handed over.
+        config(['users.deletion.shared_cookbooks' => 'delete']);
+        $this->user = User::factory()->create(['admin' => false]);
+        $shared = $this->cookbook();
+        $heir = $this->member($shared, ['can_read' => true]);
+        app(UserDeletion::class)->delete($this->user, UserDeletion::TRANSFER);
+        $this->assertSame($heir->author_id, $shared->fresh()?->author_id);
+    }
+
+    public function test_the_summary_counts_what_each_mode_does(): void
+    {
+        $shared = $this->cookbook();
+        $heir = $this->member($shared, ['can_read' => true]);
+        $this->recipe($shared);
+        $this->recipe($shared, $heir->author_id, 'Gast');
+        $nobody = $this->cookbook('Ohne Rechte');
+        $this->member($nobody, []);
+        $this->recipe($nobody, name: 'Allein');
+        $private = $this->cookbook('Privat');
+        $this->recipe($private, name: 'Geheim')->delete();
+        $this->recipe(null, name: 'Ohne Kochbuch');
+        $foreign = Cookbook::factory()->create(['author_id' => $heir->author_id, 'name' => 'Fremd']);
+        $this->recipe($foreign, name: 'Beitrag');
+
+        $this->assertSame([
+            'cookbooks' => 3,
+            'shared_cookbooks' => 2,
+            'transfer' => ['cookbooks_transferred' => 1, 'cookbooks_deleted' => 2, 'recipes_transferred' => 2, 'recipes_deleted' => 3],
+            'delete' => ['cookbooks_deleted' => 3, 'recipes_deleted' => 5],
+            'recipes_moved' => 1,
+        ], app(UserDeletion::class)->summary($this->user));
+    }
+
+    public function test_the_contents_of_a_trashed_author_are_deleted_too(): void
+    {
+        $private = $this->cookbook('Privat');
+        $recipe = $this->recipe($private);
+        $authorId = $this->user->author_id;
+        $this->user->author->delete();
+
+        app(UserDeletion::class)->delete($this->user->fresh());
+
+        $this->assertNull(Cookbook::withTrashed()->find($private->id));
+        $this->assertNull(Recipe::withTrashed()->find($recipe->id));
+        $this->assertNull(Author::withTrashed()->find($authorId));
+    }
+
     public function test_transfer_hands_shared_cookbooks_over_and_deletes_private_data(): void
     {
         config(['users.deletion.shared_cookbooks' => 'transfer']);
