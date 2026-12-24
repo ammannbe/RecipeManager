@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\ServingUnit;
 use App\Models\Cookbook;
+use App\Models\Ingredient;
 use App\Models\Recipe;
 use App\Models\User;
 use App\Services\CookingSteps;
@@ -124,6 +125,44 @@ class CookingModeTest extends TestCase
             ->assertOk()
             ->assertSee('href="'.route('recipes.cook', $recipe).'"', false)
             ->assertSee('data-cooking-mode-link', false);
+    }
+
+    public function test_the_ingredients_are_one_panel_beside_the_step_on_wide_screens(): void
+    {
+        $recipe = $this->recipe(['servings' => 4, 'serving_unit' => ServingUnit::Portion]);
+        $ingredients = Ingredient::factory()->count(2)->create(['recipe_id' => $recipe->id, 'ingredient_group_id' => null, 'ingredient_id' => null]);
+
+        $html = $this->get(route('recipes.cook', $recipe))->assertOk()->getContent();
+        $this->assertIsString($html);
+
+        // One panel and one checkbox per ingredient: the column and the sheet share the state.
+        $this->assertSame(1, preg_match_all('/\sdata-cooking-ingredients\s/', $html));
+        foreach ($ingredients as $ingredient) {
+            $this->assertSame(1, substr_count($html, 'id="ingredient-check-'.$ingredient->id.'"'));
+        }
+
+        // Swipes are handled on the step only: the panel sits outside <main>.
+        $main = (int) strpos($html, '<main');
+        $mainEnd = (int) strpos($html, '</main>');
+        $panel = (int) strpos($html, 'id="cook-ingredients"');
+        $this->assertGreaterThan($main, (int) strpos($html, '@touchstart.passive'));
+        $this->assertLessThan($mainEnd, (int) strpos($html, '@touchstart.passive'));
+        $this->assertGreaterThan($mainEnd, $panel);
+
+        // CSS lays it out: a column on wide screens (cook-wide), a sheet opened by showIngredients otherwise.
+        $aside = substr($html, $panel, (int) strpos($html, '>', $panel) - $panel);
+        $this->assertStringContainsString('hidden data-open:block cook-wide:static', $aside);
+        $this->assertStringContainsString('cook-wide:flex', $aside);
+        $this->assertStringContainsString(':data-open="showIngredients"', $aside);
+        $this->assertStringContainsString(':role="wide ? null : \'dialog\'"', $aside);
+        $this->assertMatchesRegularExpression('/class="[^"]*cook-wide:hidden[^"]*"\s+@click="showIngredients = true"/', $html);
+        // 44 px checklist rows.
+        $this->assertStringContainsString('class="min-h-11 min-w-0 flex-1 cursor-pointer py-2.5"', $html);
+
+        // The CSS variant and the JS query (ARIA only) are the same.
+        preg_match('/@custom-variant cook-wide \(@media (.+)\);/', (string) file_get_contents(resource_path('css/app.css')), $css);
+        preg_match("/WIDE_QUERY = '(.+)';/", (string) file_get_contents(resource_path('js/cooking-mode.js')), $js);
+        $this->assertSame($css[1] ?? 'css', $js[1] ?? 'js');
     }
 
     public function test_a_recipe_without_steps_still_opens(): void

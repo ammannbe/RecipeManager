@@ -24,11 +24,12 @@
         <input
             type="checkbox"
             id="ingredient-check-{{ $ingredient->id }}"
-            class="mt-0.5 h-6 w-6 shrink-0 cursor-pointer accent-violet-600"
+            class="mt-2.5 h-6 w-6 shrink-0 cursor-pointer accent-violet-600 cook-wide:mt-3"
             :checked="isChecked({{ $ingredient->id }})"
             @change="toggleChecked({{ $ingredient->id }})"
         >
-        <label for="ingredient-check-{{ $ingredient->id }}" class="min-w-0 flex-1 cursor-pointer">
+        {{-- The label is the 44 px target (rows are spaced by its padding). --}}
+        <label for="ingredient-check-{{ $ingredient->id }}" class="min-h-11 min-w-0 flex-1 cursor-pointer py-2.5">
     @endif
     <span class="font-bold" x-text="formatAmount(amount, amountMax, unit, conversion)"></span>
     {{ $ingredient->food?->name }}

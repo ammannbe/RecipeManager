@@ -3,6 +3,11 @@ import { addTimer, formatClock, isFinished, pauseTimer, remainingSeconds, restor
 // Cooking mode (recipes/cook.blade.php): one step at a time, swipe/arrow keys, step overview,
 // screen wake lock, parallel timers (sound + vibration at the end) and the ingredient checklist.
 // Step, checks and timers are kept per recipe in localStorage (`cookingMode:<id>`).
+
+// Wide enough for the ingredients beside the step: the layout is CSS only (variant `cook-wide` in
+// resources/css/app.css, same query); this flag only switches the panel's dialog semantics.
+export const WIDE_QUERY = '(min-width: 56.25rem) and (min-height: 35rem)';
+
 export default ({ recipeId, stepCount }) => ({
     step: 0,
     stepCount,
@@ -13,6 +18,8 @@ export default ({ recipeId, stepCount }) => ({
     now: Date.now(),
     showIngredients: false,
     showOverview: false,
+    // The ingredient panel is a persistent column (true) or a sheet opened by showIngredients.
+    wide: false,
     // unsupported | active | released | error
     wakeLock: 'unsupported',
     wakeSentinel: null,
@@ -55,6 +62,18 @@ export default ({ recipeId, stepCount }) => ({
         this.alarmed = new Set(this.timers.filter((timer) => isFinished(timer, Date.now())).map((timer) => timer.id));
 
         this.$watch('step', () => this.save());
+
+        const wide = window.matchMedia(WIDE_QUERY);
+        const updateWide = () => {
+            this.wide = wide.matches;
+
+            // The column shows the same panel: an open sheet must not stay modal after a resize.
+            if (this.wide) {
+                this.showIngredients = false;
+            }
+        };
+        updateWide();
+        wide.addEventListener('change', updateWide);
 
         setInterval(() => this.tick(), 1000);
         this.requestWakeLock();
@@ -134,7 +153,7 @@ export default ({ recipeId, stepCount }) => ({
             return;
         }
 
-        if (this.showIngredients || this.showOverview) {
+        if ((this.showIngredients && ! this.wide) || this.showOverview) {
             return;
         }
 
