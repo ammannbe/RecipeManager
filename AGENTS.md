@@ -369,6 +369,7 @@ JSON API for the companion app "Shoppinglist", secured with Laravel Passport
   persons, a consumer asks for a multiple (`servings × n`) or keeps them unscaled (see "Servings"). Consumers must
   treat unknown kinds like `batch` (Shoppinglist as of 2026-12-23 drops unknown values in `RecipeServings::info()` and falls
   back to its own type rules, so `yield` breaks nothing there but needs support to take effect).
+  Times (search and detail, additive): `prep_minutes`, `cook_minutes`, `wait_minutes`, `total_minutes` (see "Times").
   Each ingredient has `converted` (`{amount, amount_max, unit}` in g/kg or ml/dl/l, scaled, see
   "Unit conversion"), null without amount or conversion data.
 * The API never creates recipes, foods, units etc. directly. `POST /api/recipe-drafts` takes a
@@ -704,6 +705,32 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   for the review); delete the lines that are portions after all (4 Stück Cordon bleu), then
   `recipes:apply-servings storage/app/servings-kinds.json --dry-run`, apply, `--revert=<batch>` to undo.
   Tests `RecipeServingsTest`, `ServingUnitTest`, `RecipeJsonExportTest`, `McpServerTest`.
+
+## Times
+
+* Owner decision 2026-12: three single values in minutes, no ranges: `recipes.prep_minutes` («Vorbereiten», active
+  preparation), `cook_minutes` («Kochen», active cooking/baking), `wait_minutes` («Wartezeit»: rest, bake unattended,
+  chill, rise, marinate); nullable unsigned integers, 0–10080 (`App\Services\RecipeTimes::MAX_MINUTES`). Schema
+  (migration `2026_12_24_100000`), then a data step (owner decision 2026-12-24, `2026_12_24_100100_copy_total_time_to_cook_minutes`):
+  existing recipes keep their total and also get it as «Kochen» (`cook_minutes`) where no part is set and the total is
+  above 0; «Vorbereiten»/«Wartezeit» stay empty (no guessing), `updated_at` untouched. The total then equals the sum,
+  so it keeps following the parts (shorter cooking lowers it, an added preparation time raises it) until it is set by
+  hand. down() clears `cook_minutes` only where it still equals the total and preparation/waiting are empty (also a cooking
+  time edited later while it is the only part: the total follows it, so it looks the same). Locally (copy of 2026-12-10): 103 of 402.
+* `preparation_time` («Zubereitungszeit», time column, cast `datetime:H:i`, max 23:59) stays the total and keeps its
+  meaning everywhere (quick filter ≤ 30 min, cards, list, API, MCP, export). `Recipe::booted()` `saving`: an empty
+  total becomes the sum of the parts and follows them while it still equals their previous sum; a total set by hand
+  (parallel phases) stays. A sum above 23:59 is not stored: `RecipeTimes::totalMinutes()` (total, else the sum) shows it.
+* `RecipeTimes`: `format()` («1 Std. 30 Min.», translation keys `:hours h :minutes min`), `display()` (label => value of
+  the set parts + Total), `fromIso8601()`, `fromSchemaOrg()` (prepTime, cookTime, totalTime; waiting = total − prep −
+  cook if positive). Editor: three minute fields (helper shows «= 1 Std. 30 Min.» from 60) and «Zubereitungszeit
+  (Total)», which follows the parts live while empty or still their sum. Recipe page/share text: partial
+  `recipes/partials/times.blade.php` («Vorbereiten · Kochen · Wartezeit · Total», legacy: the total only).
+* Import: JSON/AI schema fields `prep_minutes`, `cook_minutes`, `wait_minutes` (optional, integers; the AI is told to give
+  the total only when the source names one). A web address: `RecipePage::read()` takes the times from the page's
+  schema.org Recipe and they replace the AI's values (`RecipeAssistant::recipe()`). Export writes them; API search and
+  detail add `prep_minutes`, `cook_minutes`, `wait_minutes`, `total_minutes` (additive), MCP `update-recipe` takes the three.
+  Tests `RecipeTimesTest`.
 
 ## Number format
 

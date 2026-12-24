@@ -6,6 +6,7 @@ use App\Enums\PhotoAiMark;
 use App\Enums\ServingsKind;
 use App\Enums\ServingUnit;
 use App\Rules\AgreesWithAiMark;
+use App\Services\RecipeTimes;
 use App\Services\Servings;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -69,6 +70,9 @@ class RecipeJsonValidator
             'portions_per_batch' => ['nullable', 'numeric', 'min:0.5', 'max:'.Servings::MAX_SERVINGS],
             'complexity' => ['required', 'string', 'in:'.implode(',', RecipeJsonSchema::complexities())],
             'preparation_time' => ['nullable', 'string', 'date_format:H:i'],
+            'prep_minutes' => ['nullable', 'integer', 'min:0', 'max:'.RecipeTimes::MAX_MINUTES],
+            'cook_minutes' => ['nullable', 'integer', 'min:0', 'max:'.RecipeTimes::MAX_MINUTES],
+            'wait_minutes' => ['nullable', 'integer', 'min:0', 'max:'.RecipeTimes::MAX_MINUTES],
             'instructions' => ['required', 'string'],
             'tags' => ['nullable', 'array'],
             'tags.*' => ['string', 'max:'.RecipeJsonSchema::MAX_TAG_NAME],

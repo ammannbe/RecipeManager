@@ -81,7 +81,15 @@ class RecipeJsonSchema
           the serving unit and must agree with it.
         - "portions_per_batch" (number or null, optional) - batch only: portions one unit feeds.
         - "complexity" (string, required) - one of "{$complexities}".
-        - "preparation_time" (string or null) - total time as "HH:MM", e.g. "01:30".
+        - "prep_minutes" (integer or null) - active preparation time in minutes (washing, cutting,
+          mixing). One value, no ranges: for "10-15 Minuten" take the larger one.
+        - "cook_minutes" (integer or null) - active cooking/baking time in minutes (someone is at
+          the stove or oven).
+        - "wait_minutes" (integer or null) - waiting time in minutes: resting, baking unattended,
+          chilling, rising, marinating.
+        - "preparation_time" (string or null) - total time as "HH:MM", e.g. "01:30" (at most
+          "23:59"). Give it when the source names a total; otherwise null: the total then is the sum
+          of the three parts. Never invent times the source does not give.
         - "instructions" (string, required) - the preparation steps as Markdown.
           Use a numbered list, one step per line. Do not include the ingredient list here.
         - "tags" (array of strings, max 20 chars each) - free keywords.
@@ -141,6 +149,9 @@ class RecipeJsonSchema
             'serving_unit' => 'piece',
             'complexity' => 'normal',
             'preparation_time' => '01:15',
+            'prep_minutes' => 20,
+            'cook_minutes' => 45,
+            'wait_minutes' => 10,
             'instructions' => "1. Den Backofen auf 180 °C vorheizen.\n2. Butter und Zucker schaumig rühren.\n3. Die Äpfel schälen und in Spalten schneiden.\n4. 45 Minuten backen.",
             'tags' => ['Kuchen', 'Herbst'],
             'ingredients' => [
@@ -235,6 +246,9 @@ class RecipeJsonSchema
             'serving_unit' => ['type' => ['string', 'null'], 'enum' => [...ServingUnit::keys(), null]],
             'complexity' => ['type' => 'string', 'enum' => self::complexities()],
             'preparation_time' => $nullable('string'),
+            'prep_minutes' => $nullable('integer'),
+            'cook_minutes' => $nullable('integer'),
+            'wait_minutes' => $nullable('integer'),
             'instructions' => ['type' => 'string'],
             'tags' => $strings,
             'ingredients' => $ingredients,

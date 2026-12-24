@@ -21,6 +21,7 @@ use App\Models\Tag;
 use App\Models\Unit;
 use App\Services\Document;
 use App\Services\RecipeImport\RecipeJsonSchema;
+use App\Services\RecipeTimes;
 use App\Services\Servings;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Field;
@@ -81,6 +82,59 @@ class RecipeForm
         return $help.' '.($proposal !== null
             ? __('Previously: «:text» (suggestion: :unit).', ['text' => $legacy, 'unit' => $proposal[0]->optionLabel()])
             : __('Previously: «:text» (no matching unit, please choose).', ['text' => $legacy]));
+    }
+
+    /**
+     * Active preparation, active cooking and waiting time in minutes. While the total is empty or
+     * still the sum of the parts it follows them (Recipe::booted() does the same on save).
+     *
+     * @return list<TextInput>
+     */
+    private static function timeFields(): array
+    {
+        $labels = [
+            'prep_minutes' => [__('Prep time'), __('Active preparation: washing, cutting, mixing.')],
+            'cook_minutes' => [__('Cooking'), __('Active cooking or baking at the stove.')],
+            'wait_minutes' => [__('Waiting time'), __('Rest, bake unattended, chill, marinate.')],
+        ];
+
+        return array_map(fn (string $field): TextInput => TextInput::make($field)
+            ->label($labels[$field][0])
+            ->helperText(fn (?string $state): string => trim($labels[$field][1].' '.(is_numeric($state) && (int) $state >= 60 ? '= '.RecipeTimes::format((int) $state) : '')))
+            ->numeric()
+            ->integer()
+            ->minValue(0)
+            ->maxValue(RecipeTimes::MAX_MINUTES)
+            ->suffix(__('min'))
+            ->nullable()
+            ->live(onBlur: true)
+            ->afterStateUpdated(function (Get $get, Set $set, mixed $old, mixed $state) use ($field): void {
+                $parts = fn (array $values): ?int => RecipeTimes::sum(...array_map(fn (mixed $value): ?int => is_numeric($value) ? (int) $value : null, $values));
+                $current = [];
+
+                foreach (RecipeTimes::FIELDS as $name) {
+                    $current[$name] = $name === $field ? $state : $get($name);
+                }
+
+                $previous = $parts([...$current, $field => $old]);
+                $total = RecipeTimes::minutesFromTime($get('preparation_time'));
+
+                if ($total === null || $total === $previous) {
+                    $set('preparation_time', RecipeTimes::toTime($parts($current)));
+                }
+            }), RecipeTimes::FIELDS);
+    }
+
+    private static function totalHelp(Get $get): string
+    {
+        $sum = RecipeTimes::sum(...array_map(fn (string $field): ?int => is_numeric($get($field)) ? (int) $get($field) : null, RecipeTimes::FIELDS));
+        $help = __('Empty: the sum of preparation, cooking and waiting time. Change it when phases overlap.');
+
+        if ($sum !== null && $sum > RecipeTimes::MAX_STORED_TOTAL) {
+            return $help.' '.__('The parts add up to :total; a total above 23:59 is shown from the parts.', ['total' => RecipeTimes::format($sum)]);
+        }
+
+        return $help;
     }
 
     /**
@@ -576,9 +630,12 @@ class RecipeForm
                         Complexity::Normal->value => Complexity::Normal->label(),
                         Complexity::Difficult->value => Complexity::Difficult->label(),
                     ]),
+                ...self::timeFields(),
                 TimePicker::make('preparation_time')
-                    ->label(__('Preparation time'))
+                    ->label(__('Preparation time (total)'))
+                    ->helperText(fn (Get $get): string => self::totalHelp($get))
                     ->seconds(false)
+                    ->live(onBlur: true)
                     ->nullable(),
                 Toggle::make('is_public')
                     ->label(__('Public'))

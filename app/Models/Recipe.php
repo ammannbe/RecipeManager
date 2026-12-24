@@ -6,6 +6,7 @@ use App\Casts\AsDocuments;
 use App\Enums\Complexity;
 use App\Enums\ServingsKind;
 use App\Enums\ServingUnit;
+use App\Services\RecipeTimes;
 use App\Services\Servings;
 use App\Traits\Searchable;
 use Database\Factories\RecipeFactory;
@@ -40,6 +41,9 @@ class Recipe extends Model
         'complexity',
         'instructions',
         'preparation_time',
+        'prep_minutes',
+        'cook_minutes',
+        'wait_minutes',
         'photos',
     ];
 
@@ -52,6 +56,9 @@ class Recipe extends Model
         'servings_checked_at' => 'datetime',
         'complexity' => Complexity::class,
         'preparation_time' => 'datetime:H:i',
+        'prep_minutes' => 'integer',
+        'cook_minutes' => 'integer',
+        'wait_minutes' => 'integer',
         'photos' => AsDocuments::class.':recipes',
     ];
 
@@ -71,6 +78,17 @@ class Recipe extends Model
             // The kind always follows the unit (no inconsistent combination, whatever the source).
             if ($recipe->serving_unit !== null) {
                 $recipe->servings_kind = $recipe->serving_unit->kind();
+            }
+
+            // The total defaults to the sum of the parts (only up to 23:59, the time column's limit)
+            // and follows them while it still is that sum; a total set by hand stays.
+            $sum = RecipeTimes::partsSum($recipe);
+            $total = RecipeTimes::minutesFromTime($recipe->preparation_time);
+            $previousSum = RecipeTimes::sum(...array_map(fn (string $field): ?int => $recipe->getOriginal($field), RecipeTimes::FIELDS));
+
+            if ($sum !== null && ($total === null || ($recipe->exists && $recipe->isDirty(RecipeTimes::FIELDS) && ! $recipe->isDirty('preparation_time') && $total === $previousSum))) {
+                // «HH:MM» goes through the datetime cast like the import's value.
+                $recipe->setAttribute('preparation_time', RecipeTimes::toTime($sum));
             }
 
             if ($recipe->exists && $recipe->isDirty(self::SERVINGS_FIELDS) && ! $recipe->isDirty('servings_checked_at')) {

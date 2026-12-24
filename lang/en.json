@@ -546,5 +546,16 @@
     "Unknown serving type «:type». Use \"serving_unit\" with one of: :values (maybe \":unit\").": "Unknown serving type «:type». Use \"serving_unit\" with one of: :values (maybe \":unit\").",
     "Unknown serving type «:type». Use \"serving_unit\" with one of: :values.": "Unknown serving type «:type». Use \"serving_unit\" with one of: :values.",
     "The servings kind \":kind\" does not fit the serving unit \":unit\" (:expected). Leave the kind out, it follows the unit.": "The servings kind \":kind\" does not fit the serving unit \":unit\" (:expected). Leave the kind out, it follows the unit.",
-    "The servings kind \":kind\" needs a serving unit (\"serving_unit\") of that kind.": "The servings kind \":kind\" needs a serving unit (\"serving_unit\") of that kind."
+    "The servings kind \":kind\" needs a serving unit (\"serving_unit\") of that kind.": "The servings kind \":kind\" needs a serving unit (\"serving_unit\") of that kind.",
+    "Cooking": "Cooking",
+    "Waiting time": "Waiting time",
+    "Total": "Total",
+    "Preparation time (total)": "Preparation time (total)",
+    "min": "min",
+    "Active preparation: washing, cutting, mixing.": "Active preparation: washing, cutting, mixing.",
+    "Active cooking or baking at the stove.": "Active cooking or baking at the stove.",
+    "Rest, bake unattended, chill, marinate.": "Rest, bake unattended, chill, marinate.",
+    "Empty: the sum of preparation, cooking and waiting time. Change it when phases overlap.": "Empty: the sum of preparation, cooking and waiting time. Change it when phases overlap.",
+    "The parts add up to :total; a total above 23:59 is shown from the parts.": "The parts add up to :total; a total above 23:59 is shown from the parts.",
+    "Prep time": "Prep time"
 }

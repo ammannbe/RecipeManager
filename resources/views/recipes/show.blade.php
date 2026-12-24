@@ -193,15 +193,7 @@
                         </span>
                     @endif
 
-                    @if ($recipe->preparation_time)
-                        <span class="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold leading-none text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
-                                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" />
-                                <path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                            </svg>
-                            {{ $recipe->preparation_time->format('H:i') }}
-                        </span>
-                    @endif
+                    @include('recipes.partials.times')
 
                     @if ($inSeasonFoods->isNotEmpty())
                         <span
