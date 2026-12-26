@@ -1,4 +1,5 @@
 import Alpine from 'alpinejs';
+import { offlineList, offlineNotice, startOffline } from './offline';
 
 window.Alpine = Alpine;
 
@@ -534,4 +535,10 @@ Alpine.data('stickyWhenFits', () => ({
     },
 }));
 
+// Offline reading and the service worker (resources/js/offline.js).
+Alpine.data('offlineNotice', offlineNotice);
+Alpine.data('offlineList', offlineList);
+
 Alpine.start();
+
+window.addEventListener('load', () => startOffline());

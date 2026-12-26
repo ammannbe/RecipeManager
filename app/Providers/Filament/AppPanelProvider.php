@@ -9,6 +9,7 @@ use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Resources\Households\HouseholdResource;
 use App\Filament\Resources\Recipes\Pages\EditRecipe;
+use App\Http\Middleware\AddOfflineUser;
 use App\Http\Middleware\EnsureEntitlementAccess;
 use App\Http\Middleware\SetLocale;
 use Filament\Actions\Action;
@@ -118,6 +119,7 @@ class AppPanelProvider extends PanelProvider
                 DispatchServingFilamentEvent::class,
                 SetLocale::class,
                 EnsureEntitlementAccess::class,
+                AddOfflineUser::class,
             ])
             ->authMiddleware([
                 Authenticate::class,
