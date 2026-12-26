@@ -1,4 +1,5 @@
 import Alpine from 'alpinejs';
+import { offlineList, offlineNotice, startOffline } from './offline';
 import cookingMode from './cooking-mode';
 
 window.Alpine = Alpine;
@@ -583,6 +584,11 @@ Alpine.data('stickyWhenFits', () => ({
     },
 }));
 
+// Offline reading and the service worker (resources/js/offline.js).
+Alpine.data('offlineNotice', offlineNotice);
+Alpine.data('offlineList', offlineList);
 Alpine.data('cookingMode', cookingMode);
 
 Alpine.start();
+
+window.addEventListener('load', () => startOffline());
