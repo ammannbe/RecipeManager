@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Recipes\Tables;
 
 use App\Enums\Complexity;
 use App\Enums\ServingsKind;
+use App\Enums\ServingUnit;
 use App\Filament\Resources\Recipes\Pages\ListRecipes;
 use App\Filament\Resources\Recipes\RecipeResource;
 use App\Filament\Resources\Recipes\RecipeServingsActions;
@@ -100,6 +101,14 @@ class RecipesTable
                 SelectFilter::make('servings_kind')
                     ->label(__('Kind of servings'))
                     ->options(ServingsKind::options()),
+                SelectFilter::make('serving_unit')
+                    ->label(__('Serving unit'))
+                    ->options(['none' => __('Not chosen yet'), ...ServingUnit::options()])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        null, '' => $query,
+                        'none' => $query->whereNull('serving_unit'),
+                        default => $query->where('serving_unit', $data['value']),
+                    }),
                 SelectFilter::make('complexity')
                     ->label(__('Complexity'))
                     ->options([

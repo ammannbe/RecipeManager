@@ -12,7 +12,9 @@ use Illuminate\Support\Collection;
  *
  * Lists recipes whose servings look suspicious, with reason codes (Servings::REASONS).
  * Read-only: it never changes recipes. Reviewed proposals go through recipes:apply-servings;
- * --proposals writes them for the kind a serving type implies (batch or yield, by unit).
+ * --proposals writes them for the kind a serving type implies (batch or yield, by unit);
+ * --unit-proposals writes the unit backfill (a ServingUnit for every recipe without one, from
+ * its legacy text) and lists the recipes that need a manual decision.
  */
 class AuditServings extends Command
 {
@@ -20,12 +22,19 @@ class AuditServings extends Command
         {--reason=* : Only these reason codes}
         {--format=table : table, csv or json}
         {--output= : Write the CSV/JSON to this file instead of the console}
-        {--proposals= : Also write recipes:apply-servings proposals (kind by unit) to this file}';
+        {--proposals= : Also write recipes:apply-servings proposals (kind by unit) to this file}
+        {--unit-proposals= : Write recipes:apply-servings proposals selecting the unit of every recipe without one to this file (unmapped ones: <file>.unmapped.json)}';
 
     protected $description = 'List recipes with suspicious servings (reason codes, CSV/JSON export)';
 
     public function handle(): int
     {
+        $unitProposals = $this->option('unit-proposals');
+
+        if (is_string($unitProposals) && $unitProposals !== '') {
+            return $this->unitProposals($unitProposals);
+        }
+
         $format = (string) $this->option('format');
 
         if (! in_array($format, ['table', 'csv', 'json'], true)) {
@@ -104,6 +113,62 @@ class AuditServings extends Command
             '%d kind proposal(s) written to %s (%d yield, %d batch). Review them, then: php artisan recipes:apply-servings %s --dry-run',
             $proposals->count(), $file, $counts->get('yield', 0), $counts->get('batch', 0), $file,
         ));
+    }
+
+    /**
+     * The unit backfill: Servings::unitProposal() for every recipe without a unit (exact synonyms,
+     * first-word matches marked `partial`, empty texts of portions recipes), in the
+     * recipes:apply-servings format; the rest is listed (and written next to the file) for a
+     * manual decision. Read-only like the audit.
+     */
+    private function unitProposals(string $file): int
+    {
+        $proposals = collect();
+        $unmapped = collect();
+
+        Recipe::query()->whereNull('serving_unit')->orderBy('id')->chunkById(200, function (Collection $recipes) use ($proposals, $unmapped): void {
+            foreach ($recipes as $recipe) {
+                /** @var Recipe $recipe */
+                $proposal = Servings::unitProposal($recipe);
+
+                if ($proposal !== null) {
+                    $proposals->push($proposal);
+                } else {
+                    $unmapped->push(Servings::unmappedUnit($recipe));
+                }
+            }
+        });
+
+        $flags = JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
+        file_put_contents($file, json_encode($proposals->values()->all(), $flags)."\n");
+        $unmappedFile = preg_replace('/\.json$/', '', $file).'.unmapped.json';
+        file_put_contents($unmappedFile, json_encode($unmapped->filter()->values()->all(), $flags)."\n");
+
+        $partial = $proposals->where('match', 'partial');
+        $kindChanges = $proposals->filter(fn (array $proposal): bool => $proposal['kind_before'] !== $proposal['kind_after']);
+
+        if ($partial->isNotEmpty()) {
+            $this->warn('Partial matches (only the first word fits, check them):');
+            $this->table(['ID', 'Name', 'Servings', 'Type', 'Unit'], $partial->map(fn (array $row): array => [
+                $row['id'], $row['name'], $row['servings_before'] ?? '-', $row['type_before'], $row['unit_after'],
+            ])->all());
+        }
+
+        if ($unmapped->filter()->isNotEmpty()) {
+            $this->warn('No unit fits (decide by hand: add a proposal line or edit the recipe):');
+            $this->table(['ID', 'Name', 'Servings', 'Type', 'Kind'], $unmapped->filter()->map(fn (array $row): array => [
+                $row['id'], $row['name'], $row['servings'] ?? '-', $row['serving_type'] ?? '-', $row['servings_kind'],
+            ])->all());
+        }
+
+        $this->info(sprintf(
+            '%d unit proposal(s) written to %s (%d exact, %d partial, %d empty type; %d change the kind), %d without a fitting unit in %s.',
+            $proposals->count(), $file, $proposals->where('match', 'exact')->count(), $partial->count(),
+            $proposals->where('match', 'empty')->count(), $kindChanges->count(), $unmapped->filter()->count(), $unmappedFile,
+        ));
+        $this->info("Review them (delete or edit lines, e.g. 4 Stück Cordon bleu = portion), then: php artisan recipes:apply-servings {$file} --dry-run");
+
+        return self::SUCCESS;
     }
 
     /**

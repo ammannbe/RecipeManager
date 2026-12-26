@@ -29,9 +29,14 @@ class RecipeInfolist
                     ->label(__('Servings'))
                     ->numeric()
                     ->placeholder('-'),
-                TextEntry::make('serving_type')
-                    ->label(__('Serving type'))
+                TextEntry::make('serving_unit')
+                    ->label(__('Serving unit'))
+                    ->state(fn (Recipe $record): ?string => $record->serving_unit?->optionLabel())
                     ->placeholder('-'),
+                // Legacy free text, shown until the backfill selected a unit.
+                TextEntry::make('serving_type')
+                    ->label(__('Previous serving type'))
+                    ->visible(fn (Recipe $record): bool => $record->serving_unit === null && filled($record->serving_type)),
                 TextEntry::make('servings_kind')
                     ->label(__('Kind of servings'))
                     ->formatStateUsing(fn (?ServingsKind $state): string => $state?->label() ?? '-'),

@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\ServingUnit;
 use App\Mcp\McpPermission;
 use App\Models\Category;
 use App\Models\Cookbook;
@@ -17,7 +18,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('list-vocabulary')]
-#[Description('Lists the known categories, cookbooks (with whether the user may add recipes), units, ingredient attributes, tags and complexities. Use these exact names in search-recipes and create-recipe.')]
+#[Description('Lists the known categories, cookbooks (with whether the user may add recipes), units, serving units (keys for serving_unit, each with its servings kind and scaling), ingredient attributes, tags and complexities. Use these exact names in search-recipes and create-recipe.')]
 #[IsReadOnly]
 class ListVocabularyTool extends RecipeTool
 {
@@ -41,6 +42,7 @@ class ListVocabularyTool extends RecipeTool
                 ->all(),
             'ingredient_attributes' => IngredientAttribute::query()->visibleTo($user)->orderBy('name')->pluck('name')->all(),
             'tags' => Tag::query()->visibleTo($user)->orderBy('name')->pluck('name')->all(),
+            'serving_units' => ServingUnit::catalog(),
             'complexities' => RecipeJsonSchema::complexities(),
         ]);
     }

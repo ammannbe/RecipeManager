@@ -3,14 +3,18 @@
 namespace App\Services;
 
 use App\Enums\ServingsKind;
+use App\Enums\ServingUnit;
 use App\Http\Middleware\SetLocale;
 use App\Models\Recipe;
 use Illuminate\Support\Number;
 
 /**
- * Rules around `recipes.servings`, `servings_kind`, `serving_type` and `portions_per_batch`:
- * which serving types are fixed batch units or yields, unit labels for the recipe page and the
+ * Rules around `recipes.servings`, `serving_unit` (App\Enums\ServingUnit, the fixed list),
+ * `servings_kind`, the legacy free text `serving_type` and `portions_per_batch`: which legacy
+ * serving types are fixed batch units or yields, unit labels for the recipe page and the
  * reasons why a recipe's servings look suspicious (recipes:audit-servings, the «Check servings» filter).
+ * A recipe with a unit is labelled and judged by the unit only; the legacy text is kept until
+ * the reviewed backfill (unitProposal()) gave every recipe a unit.
  */
 class Servings
 {
@@ -108,16 +112,6 @@ class Servings
         'Kugel' => 'Kugeln',
     ];
 
-    /**
-     * Suggestions for the serving type field (Filament datalist).
-     *
-     * @return list<string>
-     */
-    public static function typeSuggestions(): array
-    {
-        return ['Portionen', 'Personen', 'Stück', 'Blech', 'Springform', 'Gläser', 'Tafeln', 'Liter', 'Laib'];
-    }
-
     public static function isBatchType(?string $type): bool
     {
         return $type !== null && preg_match('/'.self::BATCH_PATTERN.'/iu', $type) === 1;
@@ -201,6 +195,24 @@ class Servings
     }
 
     /**
+     * The unit of the recipe for a count: the selected unit, otherwise the legacy text rules.
+     */
+    public static function unitLabelFor(Recipe $recipe, float $count): string
+    {
+        return $recipe->serving_unit?->label($count)
+            ?? self::unitLabel($recipe->serving_type, $recipe->servings_kind ?? ServingsKind::Portions, $count);
+    }
+
+    /**
+     * The serving type as text for consumers of the former free text (API `serving_type`, JSON
+     * export): the unit's label for the recipe's servings, otherwise the legacy text (or null).
+     */
+    public static function typeText(Recipe $recipe): ?string
+    {
+        return $recipe->serving_unit?->label($recipe->servings ?? 2) ?? $recipe->serving_type;
+    }
+
+    /**
      * «4 Portionen», «1 Blech», «12 Stück».
      */
     public static function label(Recipe $recipe, ?float $count = null, ?string $locale = null): ?string
@@ -213,7 +225,7 @@ class Servings
 
         $number = (string) Number::format($count, maxPrecision: 2, locale: $locale ?? SetLocale::numberLocale());
 
-        return $number.' '.self::unitLabel($recipe->serving_type, $recipe->servings_kind ?? ServingsKind::Portions, $count);
+        return $number.' '.self::unitLabelFor($recipe, $count);
     }
 
     /**
@@ -225,7 +237,9 @@ class Servings
     {
         $servings = $recipe->servings;
         $kind = $recipe->servings_kind ?? ServingsKind::Portions;
-        $type = $recipe->serving_type;
+        // A unit sets the kind and needs no text checks; the legacy text only counts without one.
+        $legacy = $recipe->serving_unit === null;
+        $type = $legacy ? $recipe->serving_type : null;
         $reasons = [];
 
         if ($servings === null || $servings <= 0) {
@@ -247,12 +261,12 @@ class Servings
             $reasons[] = 'yield_type_as_portions';
         }
 
-        if ($kind === ServingsKind::Yield && ($type === null || trim($type) === '' || self::isPersonsType($type))) {
+        if ($legacy && $kind === ServingsKind::Yield && ($type === null || trim($type) === '' || self::isPersonsType($type))) {
             $reasons[] = 'yield_without_unit';
         }
 
         if ($kind === ServingsKind::Batch) {
-            if ($type === null || trim($type) === '' || self::isPortionType($type)) {
+            if ($legacy && ($type === null || trim($type) === '' || self::isPortionType($type))) {
                 $reasons[] = 'batch_without_unit';
             }
 
@@ -294,7 +308,7 @@ class Servings
         $kind = $recipe->servings_kind ?? ServingsKind::Portions;
         $implied = self::kindForType($recipe->serving_type);
 
-        if ($kind !== ServingsKind::Portions || $implied === null) {
+        if ($recipe->serving_unit !== null || $kind !== ServingsKind::Portions || $implied === null) {
             return null;
         }
 
@@ -311,6 +325,81 @@ class Servings
             'type_before' => $recipe->serving_type,
             'portions_per_batch_before' => self::number($recipe->portions_per_batch),
             'reason' => $implied === ServingsKind::Batch ? 'batch_type_as_portions' : 'yield_type_as_portions',
+        ];
+    }
+
+    /**
+     * The backfill proposal for recipes:apply-servings that selects the unit for a recipe without
+     * one, from its legacy text (ServingUnit::fromTextLoosely()); an empty text means portions
+     * for a portions recipe. The kind follows the unit (kind_after); the legacy text stays.
+     * `match`: exact (a synonym), partial (first word only, check it) or empty (no text).
+     * Null when nothing fits: those need a manual decision (unmappedUnit()).
+     *
+     * @return array{id: int, name: string, url: string, servings_before: int|float|null, servings_after: int|float|null, kind_before: string, kind_after: string, type_before: ?string, unit_before: null, unit_after: string, portions_per_batch_before: int|float|null, match: string, reason: string}|null
+     */
+    public static function unitProposal(Recipe $recipe): ?array
+    {
+        $kind = $recipe->servings_kind ?? ServingsKind::Portions;
+
+        if ($recipe->serving_unit !== null) {
+            return null;
+        }
+
+        $type = $recipe->serving_type !== null ? trim($recipe->serving_type) : '';
+
+        if ($type === '') {
+            if ($kind !== ServingsKind::Portions) {
+                return null;
+            }
+
+            [$unit, $match] = [ServingUnit::Portion, 'empty'];
+        } else {
+            $found = ServingUnit::fromTextLoosely($type);
+
+            if ($found === null) {
+                return null;
+            }
+
+            [$unit, $match] = $found;
+        }
+
+        $servings = self::number($recipe->servings);
+
+        return [
+            'id' => $recipe->id,
+            'name' => $recipe->name,
+            'url' => route('recipes.show', $recipe),
+            'servings_before' => $servings,
+            'servings_after' => $servings,
+            'kind_before' => $kind->value,
+            'kind_after' => $unit->kind()->value,
+            'type_before' => $recipe->serving_type,
+            'unit_before' => null,
+            'unit_after' => $unit->value,
+            'portions_per_batch_before' => self::number($recipe->portions_per_batch),
+            'match' => $match,
+            'reason' => 'unit_from_type',
+        ];
+    }
+
+    /**
+     * A recipe without unit whose legacy text maps to no unit (for the manual decision list).
+     *
+     * @return array{id: int, name: string, url: string, servings: int|float|null, servings_kind: string, serving_type: ?string}|null
+     */
+    public static function unmappedUnit(Recipe $recipe): ?array
+    {
+        if ($recipe->serving_unit !== null || self::unitProposal($recipe) !== null) {
+            return null;
+        }
+
+        return [
+            'id' => $recipe->id,
+            'name' => $recipe->name,
+            'url' => route('recipes.show', $recipe),
+            'servings' => self::number($recipe->servings),
+            'servings_kind' => ($recipe->servings_kind ?? ServingsKind::Portions)->value,
+            'serving_type' => $recipe->serving_type,
         ];
     }
 

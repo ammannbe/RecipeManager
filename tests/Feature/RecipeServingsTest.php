@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\ServingsKind;
+use App\Enums\ServingUnit;
 use App\Filament\Resources\Recipes\Pages\EditRecipe;
 use App\Filament\Resources\Recipes\Pages\ListRecipes;
 use App\Models\Food;
@@ -120,18 +121,32 @@ class RecipeServingsTest extends TestCase
             ->call('save')
             ->assertHasFormErrors(['servings']);
 
+        // The unit from the list sets the kind: a tray is a batch with portions per unit.
         Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
-            ->fillForm(['servings' => 1, 'serving_type' => 'Blech'])
-            ->assertFormSet(['servings_kind' => ServingsKind::Batch->value])
+            ->fillForm(['servings' => 1, 'serving_unit' => ServingUnit::Tray->value])
             ->assertFormFieldVisible('portions_per_batch')
             ->fillForm(['portions_per_batch' => 12])
             ->call('save')
             ->assertHasNoFormErrors();
 
         $recipe->refresh();
+        $this->assertSame(ServingUnit::Tray, $recipe->serving_unit);
         $this->assertSame(ServingsKind::Batch, $recipe->servings_kind);
         $this->assertSame(12.0, $recipe->portions_per_batch);
-        $this->assertSame('Blech', $recipe->serving_type);
+        $this->assertNull($recipe->serving_type);
+
+        // No free text any more and no unit outside the list; a chosen unit cannot be emptied.
+        Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
+            ->assertFormFieldDoesNotExist('serving_type')
+            ->assertFormFieldDoesNotExist('servings_kind')
+            ->fillForm(['serving_unit' => 'Blech'])
+            ->call('save')
+            ->assertHasFormErrors(['serving_unit']);
+
+        Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
+            ->fillForm(['serving_unit' => null])
+            ->call('save')
+            ->assertHasFormErrors(['serving_unit' => 'required']);
     }
 
     public function test_the_check_servings_filter_lists_suspicious_recipes(): void
@@ -305,8 +320,8 @@ class RecipeServingsTest extends TestCase
 
         $log = DB::table('recipe_servings_changes')->where('recipe_id', $brownies->id)->first();
         $this->assertNotNull($log);
-        $this->assertSame(['servings' => 4, 'servings_kind' => 'portions', 'serving_type' => null, 'portions_per_batch' => null], json_decode($log->before, true));
-        $this->assertSame(['servings' => 1, 'servings_kind' => 'batch', 'serving_type' => 'Blech', 'portions_per_batch' => 12], json_decode($log->after, true));
+        $this->assertSame(['servings' => 4, 'servings_kind' => 'portions', 'serving_type' => null, 'serving_unit' => null, 'portions_per_batch' => null], json_decode($log->before, true));
+        $this->assertSame(['servings' => 1, 'servings_kind' => 'batch', 'serving_type' => 'Blech', 'serving_unit' => null, 'portions_per_batch' => 12], json_decode($log->after, true));
         $this->assertSame('One tray of brownies', $log->reason);
         $this->assertSame(2, DB::table('recipe_servings_changes')->where('batch', $log->batch)->count());
 
@@ -462,25 +477,36 @@ class RecipeServingsTest extends TestCase
         $this->assertNull($recipe->fresh()->servings_checked_at);
     }
 
-    public function test_the_form_turns_a_yield_type_into_a_yield_and_saves_it(): void
+    public function test_the_form_turns_a_yield_unit_into_a_yield_and_keeps_legacy_recipes_savable(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $recipe = $this->recipe(['servings' => 4, 'serving_type' => null]);
+        // A legacy recipe: free text, no unit yet. Other edits still save (the backfill decides).
+        $recipe = $this->recipe(['servings' => 4, 'serving_type' => 'Gläser à 220 g']);
 
         Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
-            ->fillForm(['servings' => 6, 'serving_type' => 'Gläser'])
-            ->assertFormSet(['servings_kind' => ServingsKind::Yield->value])
+            ->assertSee('Gläser à 220 g')
+            ->fillForm(['servings' => 5])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertNull($recipe->fresh()->serving_unit);
+        $this->assertSame('Gläser à 220 g', $recipe->fresh()->serving_type);
+
+        Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
+            ->fillForm(['servings' => 6, 'serving_unit' => ServingUnit::Jar->value])
             ->assertFormFieldHidden('portions_per_batch')
             ->call('save')
             ->assertHasNoFormErrors();
 
-        $this->assertSame(ServingsKind::Yield, $recipe->fresh()->servings_kind);
+        $recipe->refresh();
+        $this->assertSame(ServingUnit::Jar, $recipe->serving_unit);
+        $this->assertSame(ServingsKind::Yield, $recipe->servings_kind);
+        // The legacy text stays until the approved backfill is done (nothing is lost).
+        $this->assertSame('Gläser à 220 g', $recipe->serving_type);
 
-        // A kind chosen by hand stays when the type changes to another yield unit.
+        // Back to portions only through a portions unit.
         Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()])
-            ->fillForm(['servings_kind' => ServingsKind::Portions->value])
-            ->fillForm(['serving_type' => 'Portionen'])
-            ->assertFormSet(['servings_kind' => ServingsKind::Portions->value])
+            ->fillForm(['serving_unit' => ServingUnit::Portion->value])
             ->call('save')
             ->assertHasNoFormErrors();
 

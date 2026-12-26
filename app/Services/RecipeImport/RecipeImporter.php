@@ -3,6 +3,7 @@
 namespace App\Services\RecipeImport;
 
 use App\Enums\ServingsKind;
+use App\Enums\ServingUnit;
 use App\Models\Cookbook;
 use App\Models\Ingredient;
 use App\Models\IngredientGroup;
@@ -11,7 +12,6 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\RecipeNames;
 use App\Services\RecipePhotos;
-use App\Services\Servings;
 use App\Services\UnitConverter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -99,9 +99,10 @@ class RecipeImporter
             /** @var Cookbook|null $resolvedCookbook */
             $resolvedCookbook = Cookbook::query()->find($resolvedCookbookId);
 
-            // The exported kind, otherwise by the type: a fixed batch unit (Blech, Springform …)
-            // makes a batch recipe, pieces, jars, bars or litres a yield.
-            $kind = $parsed->servingsKind ?? Servings::kindForType($parsed->servingType) ?? ServingsKind::Portions;
+            // The unit from the fixed list sets the kind (the validator checked an explicit kind
+            // against it); no unit means portions. The free text is not stored any more.
+            $unit = $parsed->servingUnit ?? ServingUnit::Portion;
+            $kind = $unit->kind();
 
             $recipe = new Recipe;
             $recipe->fill([
@@ -110,7 +111,7 @@ class RecipeImporter
                 'cookbook_id' => $resolvedCookbookId,
                 'is_public' => $isPublic ?? ($resolvedCookbook === null || $resolvedCookbook->is_public),
                 'servings' => $parsed->servings,
-                'serving_type' => $parsed->servingType,
+                'serving_unit' => $unit,
                 'servings_kind' => $kind,
                 'portions_per_batch' => $kind === ServingsKind::Batch ? $parsed->portionsPerBatch : null,
                 'complexity' => $parsed->complexity,

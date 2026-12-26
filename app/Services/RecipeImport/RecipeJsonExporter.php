@@ -42,7 +42,9 @@ class RecipeJsonExporter
             'author' => $recipe->author?->name,
             'cookbook' => $recipe->cookbook?->name,
             'servings' => $recipe->servings !== null ? (int) $recipe->servings : null,
-            'serving_type' => $recipe->serving_type,
+            'serving_unit' => $recipe->serving_unit?->value,
+            // The label (older importers) or, without a unit yet, the legacy text.
+            'serving_type' => Servings::typeText($recipe),
             'servings_kind' => ($recipe->servings_kind ?? ServingsKind::Portions)->value,
             'portions_per_batch' => Servings::number($recipe->portions_per_batch),
             'complexity' => $recipe->complexity->value,

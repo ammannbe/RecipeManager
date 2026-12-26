@@ -245,10 +245,10 @@ class RecipeController extends Controller
                 'batch' => $recipe->isBatch(),
                 // Pieces, jars, litres … one batch makes: stepped as a multiple of the recipe (×½, ×2 …).
                 'yield' => $recipe->isYield(),
-                // Singular and plural of the unit (serving type or «Portion(en)» / «Rezeptmenge(n)»).
+                // Singular and plural of the unit (the selected unit, the legacy text or «Portion(en)»).
                 'units' => [
-                    Servings::unitLabel($recipe->serving_type, $kind, 1),
-                    Servings::unitLabel($recipe->serving_type, $kind, 2),
+                    Servings::unitLabelFor($recipe, 1),
+                    Servings::unitLabelFor($recipe, 2),
                 ],
                 'perUnit' => $recipe->isBatch() ? $recipe->portions_per_batch : null,
                 'portions' => [trans_choice('serving|servings', 1), trans_choice('serving|servings', 2)],

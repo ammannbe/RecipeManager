@@ -4,6 +4,7 @@ namespace App\Services\RecipeImport;
 
 use App\Enums\PhotoAiMark;
 use App\Enums\ServingsKind;
+use App\Enums\ServingUnit;
 use App\Rules\AgreesWithAiMark;
 use App\Services\Servings;
 use Illuminate\Support\Facades\Validator;
@@ -33,6 +34,7 @@ class RecipeJsonValidator
 
         /** @var array<string, mixed> $decoded */
         $validator = Validator::make($decoded, $this->rules(), $this->messages());
+        $validator->after(fn (\Illuminate\Validation\Validator $validator) => $this->checkServingUnit($validator, $decoded));
 
         if ($validator->fails()) {
             throw ValidationException::withMessages(['json' => $validator->errors()->all()]);
@@ -61,6 +63,7 @@ class RecipeJsonValidator
             'author' => ['nullable', 'string', 'max:'.RecipeJsonSchema::MAX_AUTHOR_NAME],
             'cookbook' => ['nullable', 'string', 'max:'.RecipeJsonSchema::MAX_COOKBOOK_NAME],
             'servings' => ['nullable', 'numeric', 'min:0', 'max:999'],
+            'serving_unit' => ['nullable', 'string', Rule::enum(ServingUnit::class)],
             'serving_type' => ['nullable', 'string', 'max:'.RecipeJsonSchema::MAX_SERVING_TYPE],
             'servings_kind' => ['nullable', Rule::enum(ServingsKind::class)],
             'portions_per_batch' => ['nullable', 'numeric', 'min:0.5', 'max:'.Servings::MAX_SERVINGS],
@@ -106,7 +109,47 @@ class RecipeJsonValidator
                 'values' => implode(', ', RecipeJsonSchema::complexities()),
             ]),
             'preparation_time.date_format' => __('The preparation time must be formatted as HH:MM.'),
+            'serving_unit.enum' => __('The serving unit must be one of: :values.', ['values' => implode(', ', ServingUnit::keys())]),
         ];
+    }
+
+    /**
+     * Older JSON (exports, companion apps) may still send the unit as text (`serving_type`): only
+     * exact synonyms of the fixed list are accepted, anything else is refused with the list (never
+     * dropped silently). An explicit `servings_kind` must agree with the unit.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function checkServingUnit(\Illuminate\Validation\Validator $validator, array $data): void
+    {
+        if ($validator->errors()->hasAny(['serving_unit', 'serving_type', 'servings_kind'])) {
+            return;
+        }
+
+        $type = is_string($data['serving_type'] ?? null) ? trim($data['serving_type']) : '';
+        $unit = is_string($data['serving_unit'] ?? null) && $data['serving_unit'] !== '' ? ServingUnit::tryFrom($data['serving_unit']) : null;
+
+        if ($unit === null && $type !== '') {
+            $unit = ServingUnit::fromText($type);
+
+            if ($unit === null) {
+                $suggestion = ServingUnit::fromTextLoosely($type);
+                $validator->errors()->add('serving_type', $suggestion !== null
+                    ? __('Unknown serving type «:type». Use "serving_unit" with one of: :values (maybe ":unit").', ['type' => $type, 'values' => implode(', ', ServingUnit::keys()), 'unit' => $suggestion[0]->value])
+                    : __('Unknown serving type «:type». Use "serving_unit" with one of: :values.', ['type' => $type, 'values' => implode(', ', ServingUnit::keys())]));
+
+                return;
+            }
+        }
+
+        $kind = is_string($data['servings_kind'] ?? null) ? ServingsKind::tryFrom($data['servings_kind']) : null;
+        $expected = ($unit ?? ServingUnit::Portion)->kind();
+
+        if ($kind !== null && $kind !== $expected) {
+            $validator->errors()->add('servings_kind', $unit !== null
+                ? __('The servings kind ":kind" does not fit the serving unit ":unit" (:expected). Leave the kind out, it follows the unit.', ['kind' => $kind->value, 'unit' => $unit->value, 'expected' => $expected->value])
+                : __('The servings kind ":kind" needs a serving unit ("serving_unit") of that kind.', ['kind' => $kind->value]));
+        }
     }
 
     /**

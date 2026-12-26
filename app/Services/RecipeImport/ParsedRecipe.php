@@ -4,6 +4,7 @@ namespace App\Services\RecipeImport;
 
 use App\Enums\PhotoAiMark;
 use App\Enums\ServingsKind;
+use App\Enums\ServingUnit;
 
 class ParsedRecipe
 {
@@ -30,6 +31,8 @@ class ParsedRecipe
         // Optional (exports): null = by the serving type (Servings::kindForType()).
         public readonly ?ServingsKind $servingsKind = null,
         public readonly ?float $portionsPerBatch = null,
+        // The key, otherwise an exact synonym of the older serving_type text (the validator refuses others).
+        public readonly ?ServingUnit $servingUnit = null,
     ) {}
 
     /**
@@ -91,6 +94,8 @@ class ParsedRecipe
             photos: $photos,
             servingsKind: is_string($data['servings_kind'] ?? null) ? ServingsKind::tryFrom($data['servings_kind']) : null,
             portionsPerBatch: is_numeric($data['portions_per_batch'] ?? null) && (float) $data['portions_per_batch'] > 0 ? round((float) $data['portions_per_batch'], 1) : null,
+            servingUnit: (is_string($data['serving_unit'] ?? null) ? ServingUnit::tryFrom($data['serving_unit']) : null)
+                ?? ServingUnit::fromText(self::string($data['serving_type'] ?? null)),
         );
     }
 
@@ -115,6 +120,7 @@ class ParsedRecipe
             photos: $this->photos,
             servingsKind: $this->servingsKind,
             portionsPerBatch: $this->portionsPerBatch,
+            servingUnit: $this->servingUnit,
         );
     }
 

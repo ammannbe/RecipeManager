@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Enums\ServingsKind;
+use App\Enums\ServingUnit;
 use App\Models\Recipe;
 use App\Models\RecipeServingsChange;
 use App\Services\RecipeImport\RecipeJsonSchema;
@@ -13,12 +14,14 @@ use Illuminate\Support\Str;
 
 /**
  * Applies a reviewed servings proposals file (JSON array of {id, servings_before, servings_after,
- * kind_after?, type_after?, portions_per_batch_after?, reason}; optional kind_before, type_before,
- * portions_per_batch_before are checked too). A proposal only applies while the recipe still has
+ * kind_after?, type_after?, unit_after?, portions_per_batch_after?, reason}; optional kind_before,
+ * type_before, unit_before, portions_per_batch_before are checked too). A unit sets the kind
+ * (kind_after may only agree with it). A proposal only applies while the recipe still has
  * the `before` values; trashed recipes are skipped. Every applied change is logged in
  * recipe_servings_changes, one batch per run, revertible with --revert=<batch>.
  * Only the recipe row changes (its own updated_at included); no events, no ingredient rows.
- * Kind proposals by unit (batch, yield): recipes:audit-servings --proposals=<file>.
+ * Kind proposals by unit (batch, yield): recipes:audit-servings --proposals=<file>; the unit
+ * backfill: recipes:audit-servings --unit-proposals=<file>.
  */
 class ApplyServings extends Command
 {
@@ -29,7 +32,7 @@ class ApplyServings extends Command
 
     protected $description = 'Apply (or revert) reviewed servings proposals with a before-value check and a change log';
 
-    private const FIELDS = ['servings', 'servings_kind', 'serving_type', 'portions_per_batch'];
+    private const FIELDS = ['servings', 'servings_kind', 'serving_type', 'serving_unit', 'portions_per_batch'];
 
     /**
      * Proposal keys per field: [before, after].
@@ -38,6 +41,7 @@ class ApplyServings extends Command
         'servings' => ['servings_before', 'servings_after'],
         'servings_kind' => ['kind_before', 'kind_after'],
         'serving_type' => ['type_before', 'type_after'],
+        'serving_unit' => ['unit_before', 'unit_after'],
         'portions_per_batch' => ['portions_per_batch_before', 'portions_per_batch_after'],
     ];
 
@@ -230,7 +234,7 @@ class ApplyServings extends Command
     }
 
     /**
-     * @return array{servings: int|float|null, servings_kind: string, serving_type: ?string, portions_per_batch: int|float|null}
+     * @return array{servings: int|float|null, servings_kind: string, serving_type: ?string, serving_unit: ?string, portions_per_batch: int|float|null}
      */
     private static function snapshot(Recipe $recipe): array
     {
@@ -238,6 +242,7 @@ class ApplyServings extends Command
             'servings' => self::number($recipe->servings),
             'servings_kind' => ($recipe->servings_kind ?? ServingsKind::Portions)->value,
             'serving_type' => $recipe->serving_type,
+            'serving_unit' => $recipe->serving_unit?->value,
             'portions_per_batch' => self::number($recipe->portions_per_batch),
         ];
     }
@@ -246,8 +251,8 @@ class ApplyServings extends Command
      * The values after the proposal, or an error text.
      *
      * @param  array<mixed>  $proposal
-     * @param  array{servings: int|float|null, servings_kind: string, serving_type: ?string, portions_per_batch: int|float|null}  $before
-     * @return array{servings: int|float|null, servings_kind: string, serving_type: ?string, portions_per_batch: int|float|null}|string
+     * @param  array{servings: int|float|null, servings_kind: string, serving_type: ?string, serving_unit: ?string, portions_per_batch: int|float|null}  $before
+     * @return array{servings: int|float|null, servings_kind: string, serving_type: ?string, serving_unit: ?string, portions_per_batch: int|float|null}|string
      */
     private function after(array $proposal, array $before): array|string
     {
@@ -289,6 +294,28 @@ class ApplyServings extends Command
             $after['serving_type'] = $type === null || trim($type) === '' ? null : trim($type);
         }
 
+        if (array_key_exists('unit_after', $proposal)) {
+            $value = $proposal['unit_after'];
+            $unit = is_string($value) ? ServingUnit::tryFrom($value) : null;
+
+            if ($value !== null && $unit === null) {
+                return 'unit_after must be null or one of '.implode(', ', ServingUnit::keys());
+            }
+
+            $after['serving_unit'] = $unit?->value;
+        }
+
+        // The kind follows the unit, as on every save; a different kind_after is refused, never overridden.
+        if ($after['serving_unit'] !== null) {
+            $kind = ServingUnit::from($after['serving_unit'])->kind()->value;
+
+            if (array_key_exists('kind_after', $proposal) && $proposal['kind_after'] !== $kind) {
+                return "kind_after must be {$kind} for unit {$after['serving_unit']} (the kind follows the unit)";
+            }
+
+            $after['servings_kind'] = $kind;
+        }
+
         return $after;
     }
 
@@ -296,7 +323,7 @@ class ApplyServings extends Command
      * Why the recipe no longer matches the proposal's `before` values, null when it does.
      *
      * @param  array<mixed>  $proposal
-     * @param  array{servings: int|float|null, servings_kind: string, serving_type: ?string, portions_per_batch: int|float|null}  $current
+     * @param  array{servings: int|float|null, servings_kind: string, serving_type: ?string, serving_unit: ?string, portions_per_batch: int|float|null}  $current
      */
     private static function mismatch(array $proposal, array $current): ?string
     {
@@ -352,6 +379,8 @@ class ApplyServings extends Command
             'servings' => $values['servings'],
             'servings_kind' => $values['servings_kind'],
             'serving_type' => $values['serving_type'],
+            // Older change rows have no unit.
+            'serving_unit' => $values['serving_unit'] ?? null,
             'portions_per_batch' => $values['portions_per_batch'],
         ]);
 
@@ -371,7 +400,7 @@ class ApplyServings extends Command
 
         foreach (self::FIELDS as $field) {
             if (! self::equal($field, $before[$field] ?? null, $after[$field] ?? null)) {
-                $label = ['servings' => 'servings', 'servings_kind' => 'kind', 'serving_type' => 'type', 'portions_per_batch' => 'per unit'][$field];
+                $label = ['servings' => 'servings', 'servings_kind' => 'kind', 'serving_type' => 'type', 'serving_unit' => 'unit', 'portions_per_batch' => 'per unit'][$field];
                 $parts[] = $label.' '.self::show($before[$field] ?? null).' -> '.self::show($after[$field] ?? null);
             }
         }

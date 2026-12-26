@@ -4,6 +4,7 @@ namespace App\Mcp\Tools;
 
 use App\Mcp\McpPermission;
 use App\Models\Recipe;
+use App\Services\Servings;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Laravel\Mcp\Request;
@@ -56,7 +57,8 @@ class SearchRecipesTool extends RecipeTool
             'category' => $recipe->category?->name,
             'cookbook' => $recipe->cookbook?->name,
             'servings' => $recipe->servings,
-            'serving_type' => $recipe->serving_type,
+            'serving_type' => Servings::typeText($recipe),
+            'serving_unit' => $recipe->serving_unit?->value,
             'servings_kind' => $recipe->servings_kind->value,
             'portions_per_batch' => $recipe->portions_per_batch,
             'is_public' => $recipe->is_public,
