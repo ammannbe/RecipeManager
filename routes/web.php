@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [RecipeController::class, 'index'])->middleware('offline:page')->name('recipes.index');
 Route::get('/season', [RecipeController::class, 'season'])->middleware('offline:page')->name('recipes.season');
 Route::get('/recipes/{recipe}', [RecipeController::class, 'show'])->middleware('offline:page')->name('recipes.show');
+Route::get('/recipes/{recipe}/cook', [RecipeController::class, 'cook'])->name('recipes.cook');
 Route::get('/recipes/{recipe}/photos/{filename}', [RecipeController::class, 'photo'])
     ->middleware('offline:photo')
     ->name('recipes.photo');

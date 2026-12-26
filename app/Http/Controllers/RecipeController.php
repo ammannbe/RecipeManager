@@ -3,12 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Complexity;
-use App\Enums\ServingsKind;
 use App\Models\Category;
 use App\Models\Cookbook;
 use App\Models\Food;
 use App\Models\Recipe;
 use App\Models\Tag;
+use App\Services\CookingSteps;
 use App\Services\Document;
 use App\Services\RecipeTimes;
 use App\Services\Season;
@@ -199,6 +199,58 @@ class RecipeController extends Controller
         // 404 rather than 403 so a private recipe's existence is not leaked.
         abort_unless(user()?->can('view', $recipe) ?? $recipe->isPublished(), 404);
 
+        $this->loadForPage($recipe);
+
+        $month = Season::currentMonth();
+        $seasonFoods = $recipe->ingredients
+            ->pluck('food')
+            ->filter(fn (?Food $food): bool => $food?->hasSeasonData() ?? false)
+            ->unique('id')
+            ->sortBy('name')
+            ->values();
+
+        $shareText = $this->shareText($recipe);
+        $published = $recipe->isPublished();
+
+        return view('recipes.show', [
+            'recipe' => $recipe,
+            'shareUrl' => route('recipes.show', $recipe),
+            'shareText' => $shareText,
+            'isPublished' => $published,
+            // Link previews describe the recipe only when anyone may open it; crawlers get a 404 otherwise.
+            'metaDescription' => $published && $shareText !== '' ? $shareText : null,
+            'metaImage' => $published ? $recipe->photos->first()?->url() : null,
+            'seasonFoods' => $seasonFoods,
+            'inSeasonFoods' => $seasonFoods->filter(fn (Food $food): bool => $food->inSeason($month))->values(),
+            ...$this->servingsData($recipe, $converter),
+        ]);
+    }
+
+    /**
+     * Cooking mode: one step at a time from the stored instructions (CookingSteps, no data change),
+     * timers, the ingredient checklist with the recipe page's servings and unit modes. Same
+     * visibility as the recipe page (guests: published recipes only). `?servings=` starts with the
+     * amount chosen on the recipe page.
+     */
+    public function cook(Request $request, Recipe $recipe, UnitConverter $converter): View
+    {
+        abort_unless(user()?->can('view', $recipe) ?? $recipe->isPublished(), 404);
+
+        $this->loadForPage($recipe);
+        $start = $request->query('servings');
+
+        return view('recipes.cook', [
+            'recipe' => $recipe,
+            'steps' => CookingSteps::fromHtml((string) $recipe->instructions),
+            'startServings' => is_numeric($start) && (float) $start > 0 && (float) $start <= Servings::MAX_SERVINGS && $recipe->servings
+                ? round((float) $start, 2)
+                : null,
+            ...$this->servingsData($recipe, $converter),
+        ]);
+    }
+
+    private function loadForPage(Recipe $recipe): void
+    {
         $recipe->load([
             'author',
             'category',
@@ -214,30 +266,18 @@ class RecipeController extends Controller
             'ingredients.ingredients.ingredientAttributes',
             'ingredientGroups',
         ]);
+    }
 
-        $month = Season::currentMonth();
-        $seasonFoods = $recipe->ingredients
-            ->pluck('food')
-            ->filter(fn (?Food $food): bool => $food?->hasSeasonData() ?? false)
-            ->unique('id')
-            ->sortBy('name')
-            ->values();
-
+    /**
+     * The servings stepper and unit modes of the recipe page (`recipeServings` in app.js).
+     *
+     * @return array{unitModes: list<string>, cupSystems: array<string, mixed>, servings: array<string, mixed>}
+     */
+    private function servingsData(Recipe $recipe, UnitConverter $converter): array
+    {
         $cupSystems = $converter->cupSystems();
-        $shareText = $this->shareText($recipe);
-        $published = $recipe->isPublished();
-        $kind = $recipe->servings_kind ?? ServingsKind::Portions;
 
-        return view('recipes.show', [
-            'recipe' => $recipe,
-            'shareUrl' => route('recipes.show', $recipe),
-            'shareText' => $shareText,
-            'isPublished' => $published,
-            // Link previews describe the recipe only when anyone may open it; crawlers get a 404 otherwise.
-            'metaDescription' => $published && $shareText !== '' ? $shareText : null,
-            'metaImage' => $published ? $recipe->photos->first()?->url() : null,
-            'seasonFoods' => $seasonFoods,
-            'inSeasonFoods' => $seasonFoods->filter(fn (Food $food): bool => $food->inSeason($month))->values(),
+        return [
             // The mode choice only when a mode changes something (alternatives are in ingredients too).
             'unitModes' => $converter->pageModes($recipe->ingredients, $cupSystems),
             'cupSystems' => $cupSystems,
@@ -254,7 +294,7 @@ class RecipeController extends Controller
                 'perUnit' => $recipe->isBatch() ? $recipe->portions_per_batch : null,
                 'portions' => [trans_choice('serving|servings', 1), trans_choice('serving|servings', 2)],
             ],
-        ]);
+        ];
     }
 
     /**
