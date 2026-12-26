@@ -6,6 +6,7 @@ use App\Enums\Complexity;
 use App\Enums\ServingsKind;
 use App\Filament\Resources\Recipes\Pages\ListRecipes;
 use App\Filament\Resources\Recipes\RecipeResource;
+use App\Filament\Resources\Recipes\RecipeServingsActions;
 use App\Filament\Resources\Recipes\RecipeTrashActions;
 use App\Http\Middleware\SetLocale;
 use App\Models\Author;
@@ -62,9 +63,11 @@ class RecipesTable
                     ->label(__('Servings'))
                     ->formatStateUsing(fn (Recipe $record): string => Servings::label($record) ?? '-')
                     ->placeholder('-')
-                    ->description(fn (Recipe $record): ?string => $record->isBatch() && $record->portions_per_batch
-                        ? (string) __(':count portions per unit', ['count' => Number::format($record->portions_per_batch, maxPrecision: 1, locale: SetLocale::numberLocale())])
-                        : null)
+                    ->description(fn (Recipe $record): ?string => match (true) {
+                        $record->isBatch() && $record->portions_per_batch !== null => (string) __(':count portions per unit', ['count' => Number::format($record->portions_per_batch, maxPrecision: 1, locale: SetLocale::numberLocale())]),
+                        $record->isYield() => (string) __('Yield, not per person'),
+                        default => null,
+                    })
                     ->sortable()
                     ->toggleable(),
                 TextColumn::make('preparation_time')
@@ -131,6 +134,7 @@ class RecipesTable
                 EditAction::make()
                     ->hidden(fn (Recipe $record): bool => $record->trashed()),
                 DeleteAction::make(),
+                RecipeServingsActions::confirmAction(),
                 RecipeTrashActions::restoreAction(),
                 RecipeTrashActions::restoreUnderAnotherNameAction(),
                 ForceDeleteAction::make()
@@ -138,6 +142,7 @@ class RecipesTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    RecipeServingsActions::confirmBulkAction(),
                     DeleteBulkAction::make()
                         ->authorizeIndividualRecords('delete')
                         ->hidden(fn (ListRecipes $livewire): bool => $livewire->activeTab === ListRecipes::TRASH_TAB),

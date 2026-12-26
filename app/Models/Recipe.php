@@ -46,6 +46,7 @@ class Recipe extends Model
         'servings' => 'float',
         'servings_kind' => ServingsKind::class,
         'portions_per_batch' => 'float',
+        'servings_checked_at' => 'datetime',
         'complexity' => Complexity::class,
         'preparation_time' => 'datetime:H:i',
         'photos' => AsDocuments::class.':recipes',
@@ -55,15 +56,39 @@ class Recipe extends Model
         'servings_kind' => 'portions',
     ];
 
+    /**
+     * Servings fields whose change clears the confirmation (servings_checked_at).
+     */
+    public const SERVINGS_FIELDS = ['servings', 'serving_type', 'servings_kind', 'portions_per_batch'];
+
+    protected static function booted(): void
+    {
+        // A confirmation covers the values that were confirmed (saveQuietly() skips this on purpose).
+        static::saving(function (Recipe $recipe): void {
+            if ($recipe->exists && $recipe->isDirty(self::SERVINGS_FIELDS) && ! $recipe->isDirty('servings_checked_at')) {
+                $recipe->servings_checked_at = null;
+            }
+        });
+    }
+
     public function isBatch(): bool
     {
         return $this->servings_kind === ServingsKind::Batch;
     }
 
     /**
+     * Pieces, jars, bars, litres … one batch makes: never scaled by the number of persons.
+     */
+    public function isYield(): bool
+    {
+        return $this->servings_kind === ServingsKind::Yield;
+    }
+
+    /**
      * Recipes whose servings need a human look (the «Check servings» filter): no servings,
-     * portions recipes with 1 or less, 20 or more, or a kind that does not fit the serving type.
-     * Mirrors the first reasons of Servings::reasons().
+     * portions recipes with 1 or less, 20 or more (not for yields), or a kind that does not fit
+     * the serving type; never once confirmed (servings_checked_at, cleared when the servings
+     * change). Mirrors Servings::needsReview() (Servings::REVIEW_REASONS).
      *
      * @param  Builder<$this>  $query
      */
@@ -71,17 +96,25 @@ class Recipe extends Model
     {
         $portions = ServingsKind::Portions->value;
         $batch = ServingsKind::Batch->value;
+        $yield = ServingsKind::Yield->value;
 
-        $query->where(function (Builder $query) use ($portions, $batch): void {
+        $query->whereNull('recipes.servings_checked_at');
+
+        $query->where(function (Builder $query) use ($portions, $batch, $yield): void {
             $query->whereNull('recipes.servings')
                 ->orWhere('recipes.servings', '<=', 0)
                 ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', $portions)->where('recipes.servings', '<=', Servings::MIN_PORTIONS))
-                ->orWhere('recipes.servings', '>=', Servings::LARGE_SERVINGS)
+                ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', '!=', $yield)->where('recipes.servings', '>=', Servings::LARGE_SERVINGS))
                 ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', $portions)->whereRaw('recipes.serving_type regexp ?', ['(?i)'.Servings::BATCH_PATTERN]))
                 ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', $batch)->where(
                     fn (Builder $query) => $query->whereNull('recipes.serving_type')
                         ->orWhere('recipes.serving_type', '')
                         ->orWhereRaw('recipes.serving_type regexp ?', ['(?i)'.Servings::PORTION_PATTERN]),
+                ))
+                ->orWhere(fn (Builder $query) => $query->where('recipes.servings_kind', $yield)->where(
+                    fn (Builder $query) => $query->whereNull('recipes.serving_type')
+                        ->orWhere('recipes.serving_type', '')
+                        ->orWhereRaw('recipes.serving_type regexp ?', ['(?i)'.Servings::PERSONS_PATTERN]),
                 ));
         });
     }

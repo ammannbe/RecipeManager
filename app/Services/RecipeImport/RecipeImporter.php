@@ -99,6 +99,10 @@ class RecipeImporter
             /** @var Cookbook|null $resolvedCookbook */
             $resolvedCookbook = Cookbook::query()->find($resolvedCookbookId);
 
+            // The exported kind, otherwise by the type: a fixed batch unit (Blech, Springform …)
+            // makes a batch recipe, pieces, jars, bars or litres a yield.
+            $kind = $parsed->servingsKind ?? Servings::kindForType($parsed->servingType) ?? ServingsKind::Portions;
+
             $recipe = new Recipe;
             $recipe->fill([
                 'name' => $parsed->name,
@@ -107,8 +111,8 @@ class RecipeImporter
                 'is_public' => $isPublic ?? ($resolvedCookbook === null || $resolvedCookbook->is_public),
                 'servings' => $parsed->servings,
                 'serving_type' => $parsed->servingType,
-                // A fixed batch unit (Blech, Springform …) makes a batch recipe.
-                'servings_kind' => Servings::kindForType($parsed->servingType) ?? ServingsKind::Portions,
+                'servings_kind' => $kind,
+                'portions_per_batch' => $kind === ServingsKind::Batch ? $parsed->portionsPerBatch : null,
                 'complexity' => $parsed->complexity,
                 'preparation_time' => $parsed->preparationTime,
                 // The recipe page renders instructions as HTML, so never let raw HTML through.

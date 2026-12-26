@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
  * the `before` values; trashed recipes are skipped. Every applied change is logged in
  * recipe_servings_changes, one batch per run, revertible with --revert=<batch>.
  * Only the recipe row changes (its own updated_at included); no events, no ingredient rows.
+ * Kind proposals by unit (batch, yield): recipes:audit-servings --proposals=<file>.
  */
 class ApplyServings extends Command
 {
@@ -272,7 +273,7 @@ class ApplyServings extends Command
             $kind = is_string($proposal['kind_after']) ? ServingsKind::tryFrom($proposal['kind_after']) : null;
 
             if ($kind === null) {
-                return 'kind_after must be portions or batch';
+                return 'kind_after must be one of '.implode(', ', array_column(ServingsKind::cases(), 'value'));
             }
 
             $after['servings_kind'] = $kind->value;
@@ -354,7 +355,7 @@ class ApplyServings extends Command
             'portions_per_batch' => $values['portions_per_batch'],
         ]);
 
-        // Quietly: the reviewed kind wins over the serving type rule in Recipe::booted().
+        // Quietly: no model events (a reviewed change keeps a «Check servings» confirmation).
         $recipe->saveQuietly();
     }
 

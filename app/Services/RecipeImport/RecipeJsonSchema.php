@@ -68,6 +68,11 @@ class RecipeJsonSchema
         - "cookbook" (string or null, max 20) - the source cookbook, if any.
         - "servings" (integer or null) - number of portions. Whole numbers only.
         - "serving_type" (string or null, max 20) - e.g. "Portionen", "Stück", "Gläser".
+        - "servings_kind" (optional, normally omitted) - "portions" (scaled by persons),
+          "batch" (whole units such as "Blech", "Springform", "Laib") or "yield" (pieces, jars,
+          bars or litres a batch makes, e.g. 24 "Stück" Guetzli; never scaled by persons).
+          Without it the kind follows the serving type.
+        - "portions_per_batch" (number or null, optional) - batch only: portions one unit feeds.
         - "complexity" (string, required) - one of "{$complexities}".
         - "preparation_time" (string or null) - total time as "HH:MM", e.g. "01:30".
         - "instructions" (string, required) - the preparation steps as Markdown.

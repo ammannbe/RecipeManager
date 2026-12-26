@@ -274,6 +274,14 @@ class McpServerTest extends TestCase
         RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings' => 1, 'serving_type' => 'Springform'])->assertOk();
         $this->assertSame(ServingsKind::Batch, $own->fresh()->servings_kind);
 
+        // Pieces, jars, litres … turn a portions recipe into a yield; a kind can also be given.
+        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings_kind' => 'portions'])->assertOk();
+        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings' => 4, 'serving_type' => 'Gläser'])->assertOk();
+        $this->assertSame(ServingsKind::Yield, $own->fresh()->servings_kind);
+        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings_kind' => 'batch'])->assertOk();
+        $this->assertSame(ServingsKind::Batch, $own->fresh()->servings_kind);
+        RecipesServer::tool(UpdateRecipeTool::class, ['id' => $own->id, 'servings_kind' => 'pieces'])->assertHasErrors();
+
         RecipesServer::tool(UpdateRecipeTool::class, ['id' => $foreign->id, 'name' => 'Meins'])->assertHasErrors();
         RecipesServer::tool(DeleteRecipeTool::class, ['id' => $foreign->id])->assertHasErrors();
         Storage::fake('recipes');

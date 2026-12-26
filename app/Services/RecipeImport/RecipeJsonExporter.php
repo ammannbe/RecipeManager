@@ -2,10 +2,12 @@
 
 namespace App\Services\RecipeImport;
 
+use App\Enums\ServingsKind;
 use App\Models\Ingredient;
 use App\Models\IngredientGroup;
 use App\Models\Recipe;
 use App\Services\Document;
+use App\Services\Servings;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -41,6 +43,8 @@ class RecipeJsonExporter
             'cookbook' => $recipe->cookbook?->name,
             'servings' => $recipe->servings !== null ? (int) $recipe->servings : null,
             'serving_type' => $recipe->serving_type,
+            'servings_kind' => ($recipe->servings_kind ?? ServingsKind::Portions)->value,
+            'portions_per_batch' => Servings::number($recipe->portions_per_batch),
             'complexity' => $recipe->complexity->value,
             'preparation_time' => $recipe->preparation_time?->format('H:i'),
             'instructions' => $recipe->instructions,

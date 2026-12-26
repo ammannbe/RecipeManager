@@ -3,7 +3,9 @@
 namespace App\Services\RecipeImport;
 
 use App\Enums\PhotoAiMark;
+use App\Enums\ServingsKind;
 use App\Rules\AgreesWithAiMark;
+use App\Services\Servings;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -60,6 +62,8 @@ class RecipeJsonValidator
             'cookbook' => ['nullable', 'string', 'max:'.RecipeJsonSchema::MAX_COOKBOOK_NAME],
             'servings' => ['nullable', 'numeric', 'min:0', 'max:999'],
             'serving_type' => ['nullable', 'string', 'max:'.RecipeJsonSchema::MAX_SERVING_TYPE],
+            'servings_kind' => ['nullable', Rule::enum(ServingsKind::class)],
+            'portions_per_batch' => ['nullable', 'numeric', 'min:0.5', 'max:'.Servings::MAX_SERVINGS],
             'complexity' => ['required', 'string', 'in:'.implode(',', RecipeJsonSchema::complexities())],
             'preparation_time' => ['nullable', 'string', 'date_format:H:i'],
             'instructions' => ['required', 'string'],

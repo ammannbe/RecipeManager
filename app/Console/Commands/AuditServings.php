@@ -11,14 +11,16 @@ use Illuminate\Support\Collection;
  * @phpstan-type Row array{id: int, name: string, url: string, servings: int|float|null, serving_type: ?string, servings_kind: string, portions_per_batch: int|float|null, reasons: list<string>}
  *
  * Lists recipes whose servings look suspicious, with reason codes (Servings::REASONS).
- * Read-only: it never changes recipes. Reviewed proposals go through recipes:apply-servings.
+ * Read-only: it never changes recipes. Reviewed proposals go through recipes:apply-servings;
+ * --proposals writes them for the kind a serving type implies (batch or yield, by unit).
  */
 class AuditServings extends Command
 {
     protected $signature = 'recipes:audit-servings
         {--reason=* : Only these reason codes}
         {--format=table : table, csv or json}
-        {--output= : Write the CSV/JSON to this file instead of the console}';
+        {--output= : Write the CSV/JSON to this file instead of the console}
+        {--proposals= : Also write recipes:apply-servings proposals (kind by unit) to this file}';
 
     protected $description = 'List recipes with suspicious servings (reason codes, CSV/JSON export)';
 
@@ -70,7 +72,38 @@ class AuditServings extends Command
             $this->summary($rows);
         }
 
+        $proposals = $this->option('proposals');
+
+        if (is_string($proposals) && $proposals !== '') {
+            $this->proposals($rows, $proposals);
+        }
+
         return self::SUCCESS;
+    }
+
+    /**
+     * Kind proposals (Servings::kindProposal()) of the listed recipes with a KIND_REASONS reason,
+     * in the recipes:apply-servings format with all before values. Review (delete the lines that
+     * are portions after all, e.g. 4 Stück Cordon bleu), then apply with --dry-run first.
+     *
+     * @param  Collection<int, Row>  $rows
+     */
+    private function proposals(Collection $rows, string $file): void
+    {
+        $ids = $rows->filter(fn (array $row): bool => array_intersect($row['reasons'], Servings::KIND_REASONS) !== [])->pluck('id');
+
+        $proposals = Recipe::query()->whereKey($ids->all())->orderBy('id')->get()
+            ->map(fn (Recipe $recipe): ?array => Servings::kindProposal($recipe))
+            ->filter()
+            ->values();
+
+        file_put_contents($file, json_encode($proposals->all(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
+
+        $counts = $proposals->countBy('kind_after');
+        $this->info(sprintf(
+            '%d kind proposal(s) written to %s (%d yield, %d batch). Review them, then: php artisan recipes:apply-servings %s --dry-run',
+            $proposals->count(), $file, $counts->get('yield', 0), $counts->get('batch', 0), $file,
+        ));
     }
 
     /**
@@ -98,10 +131,10 @@ class AuditServings extends Command
                     'id' => $recipe->id,
                     'name' => $recipe->name,
                     'url' => route('recipes.show', $recipe),
-                    'servings' => self::number($recipe->servings),
+                    'servings' => Servings::number($recipe->servings),
                     'serving_type' => $recipe->serving_type,
                     'servings_kind' => $recipe->servings_kind->value,
-                    'portions_per_batch' => self::number($recipe->portions_per_batch),
+                    'portions_per_batch' => Servings::number($recipe->portions_per_batch),
                     'reasons' => $reasons,
                 ]);
             }
@@ -157,10 +190,5 @@ class AuditServings extends Command
                 $counts->map(fn (int $count, string $reason): array => [$reason, $count, Servings::REASONS[$reason]])->values()->all(),
             );
         }
-    }
-
-    private static function number(?float $value): int|float|null
-    {
-        return $value === null ? null : (floor($value) === $value ? (int) $value : $value);
     }
 }

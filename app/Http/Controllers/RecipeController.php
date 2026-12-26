@@ -243,6 +243,8 @@ class RecipeController extends Controller
             'servings' => [
                 'initial' => $recipe->servings,
                 'batch' => $recipe->isBatch(),
+                // Pieces, jars, litres … one batch makes: stepped as a multiple of the recipe (×½, ×2 …).
+                'yield' => $recipe->isYield(),
                 // Singular and plural of the unit (serving type or «Portion(en)» / «Rezeptmenge(n)»).
                 'units' => [
                     Servings::unitLabel($recipe->serving_type, $kind, 1),
