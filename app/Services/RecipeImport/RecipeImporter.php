@@ -116,6 +116,9 @@ class RecipeImporter
                 'portions_per_batch' => $kind === ServingsKind::Batch ? $parsed->portionsPerBatch : null,
                 'complexity' => $parsed->complexity,
                 'preparation_time' => $parsed->preparationTime,
+                'prep_minutes' => $parsed->prepMinutes,
+                'cook_minutes' => $parsed->cookMinutes,
+                'wait_minutes' => $parsed->waitMinutes,
                 // The recipe page renders instructions as HTML, so never let raw HTML through.
                 'instructions' => Str::markdown($parsed->instructions, [
                     'html_input' => 'escape',

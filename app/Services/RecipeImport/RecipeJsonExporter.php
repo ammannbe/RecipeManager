@@ -49,6 +49,9 @@ class RecipeJsonExporter
             'portions_per_batch' => Servings::number($recipe->portions_per_batch),
             'complexity' => $recipe->complexity->value,
             'preparation_time' => $recipe->preparation_time?->format('H:i'),
+            'prep_minutes' => $recipe->prep_minutes,
+            'cook_minutes' => $recipe->cook_minutes,
+            'wait_minutes' => $recipe->wait_minutes,
             'instructions' => $recipe->instructions,
             'tags' => $recipe->tags->pluck('name')->values()->all(),
             'ingredients' => $recipe->ungroupedIngredients

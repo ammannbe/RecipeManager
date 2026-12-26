@@ -107,9 +107,17 @@ class RecipeAssistant
             $content[] = OpenAiClient::file($file);
         }
 
+        $times = [];
+
         if (filled($text)) {
             // A web address: the page's recipe data and text instead of the address itself.
-            $content[] = OpenAiClient::text(RecipePage::isUrl($text) ? $this->page->text((string) $text) : (string) $text);
+            if (RecipePage::isUrl($text)) {
+                $page = $this->page->read((string) $text);
+                $times = $page['times'];
+                $content[] = OpenAiClient::text($page['text']);
+            } else {
+                $content[] = OpenAiClient::text((string) $text);
+            }
         }
 
         if ($content === []) {
@@ -122,6 +130,9 @@ class RecipeAssistant
             'recipe',
             RecipeJsonSchema::aiSchema(),
         ));
+
+        // The page's schema.org times are exact (prepTime, cookTime, totalTime); the AI only read them.
+        $recipe = [...$recipe, ...$times];
 
         // The prompt asks for Swiss spelling; this makes sure of it.
         return SwissSpelling::recipe($recipe);

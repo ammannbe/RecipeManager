@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Recipes\Schemas;
 
 use App\Enums\ServingsKind;
 use App\Models\Recipe;
+use App\Services\RecipeTimes;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Schema;
@@ -67,7 +68,20 @@ class RecipeInfolist
                     ->placeholder('-')
                     ->columnSpanFull(),
                 TextEntry::make('preparation_time')
-                    ->time()
+                    ->label(__('Preparation time (total)'))
+                    ->state(fn (Recipe $record): ?string => RecipeTimes::format(RecipeTimes::totalMinutes($record)))
+                    ->placeholder('-'),
+                TextEntry::make('prep_minutes')
+                    ->label(__('Prep time'))
+                    ->formatStateUsing(fn (?int $state): ?string => RecipeTimes::format($state))
+                    ->placeholder('-'),
+                TextEntry::make('cook_minutes')
+                    ->label(__('Cooking'))
+                    ->formatStateUsing(fn (?int $state): ?string => RecipeTimes::format($state))
+                    ->placeholder('-'),
+                TextEntry::make('wait_minutes')
+                    ->label(__('Waiting time'))
+                    ->formatStateUsing(fn (?int $state): ?string => RecipeTimes::format($state))
                     ->placeholder('-'),
                 TextEntry::make('created_at')
                     ->dateTime()

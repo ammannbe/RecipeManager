@@ -4,6 +4,7 @@ namespace App\Ai;
 
 use App\Services\PublicHttp;
 use App\Services\PublicUrlException;
+use App\Services\RecipeTimes;
 use DOMDocument;
 use DOMNode;
 use DOMXPath;
@@ -34,6 +35,20 @@ class RecipePage
      */
     public function text(string $url): string
     {
+        return $this->read($url)['text'];
+    }
+
+    /**
+     * The page text for the AI and the times of its schema.org Recipe (RecipeTimes::fromSchemaOrg():
+     * prepTime, cookTime, totalTime and the waiting time between them), which replace the AI's
+     * values: they are exact, the AI only reads them.
+     *
+     * @return array{text: string, times: array{prep_minutes?: int, cook_minutes?: int, wait_minutes?: int, preparation_time?: string}}
+     *
+     * @throws AiException
+     */
+    public function read(string $url): array
+    {
         $html = $this->fetch(trim($url));
 
         $previous = libxml_use_internal_errors(true);
@@ -45,9 +60,11 @@ class RecipePage
         $xpath = new DOMXPath($document);
 
         $recipes = [];
+        $times = [];
         foreach ($xpath->query('//script[@type="application/ld+json"]') ?: [] as $node) {
             if ($node instanceof DOMNode && str_contains($node->textContent, 'Recipe')) {
                 $recipes[] = trim($node->textContent);
+                $times = $times !== [] ? $times : RecipeTimes::fromSchemaOrg(json_decode(trim($node->textContent), true));
             }
         }
 
@@ -66,12 +83,15 @@ class RecipePage
         }
         $text = trim((string) preg_replace('/\s+/u', ' ', implode(' ', $parts)));
 
-        return Str::limit(
-            "Rezeptseite: {$url}\n\n"
-            .($recipes !== [] ? "Strukturierte Rezeptdaten (schema.org):\n".implode("\n", $recipes)."\n\n" : '')
-            ."Seitentext:\n".$text,
-            self::MAX_TEXT,
-        );
+        return [
+            'text' => Str::limit(
+                "Rezeptseite: {$url}\n\n"
+                .($recipes !== [] ? "Strukturierte Rezeptdaten (schema.org):\n".implode("\n", $recipes)."\n\n" : '')
+                ."Seitentext:\n".$text,
+                self::MAX_TEXT,
+            ),
+            'times' => $times,
+        ];
     }
 
     /**

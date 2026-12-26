@@ -33,6 +33,10 @@ class ParsedRecipe
         public readonly ?float $portionsPerBatch = null,
         // The key, otherwise an exact synonym of the older serving_type text (the validator refuses others).
         public readonly ?ServingUnit $servingUnit = null,
+        // Active preparation, active cooking and waiting time in minutes (preparationTime is the total).
+        public readonly ?int $prepMinutes = null,
+        public readonly ?int $cookMinutes = null,
+        public readonly ?int $waitMinutes = null,
     ) {}
 
     /**
@@ -96,6 +100,9 @@ class ParsedRecipe
             portionsPerBatch: is_numeric($data['portions_per_batch'] ?? null) && (float) $data['portions_per_batch'] > 0 ? round((float) $data['portions_per_batch'], 1) : null,
             servingUnit: (is_string($data['serving_unit'] ?? null) ? ServingUnit::tryFrom($data['serving_unit']) : null)
                 ?? ServingUnit::fromText(self::string($data['serving_type'] ?? null)),
+            prepMinutes: self::minutes($data['prep_minutes'] ?? null),
+            cookMinutes: self::minutes($data['cook_minutes'] ?? null),
+            waitMinutes: self::minutes($data['wait_minutes'] ?? null),
         );
     }
 
@@ -121,6 +128,9 @@ class ParsedRecipe
             servingsKind: $this->servingsKind,
             portionsPerBatch: $this->portionsPerBatch,
             servingUnit: $this->servingUnit,
+            prepMinutes: $this->prepMinutes,
+            cookMinutes: $this->cookMinutes,
+            waitMinutes: $this->waitMinutes,
         );
     }
 
@@ -146,6 +156,11 @@ class ParsedRecipe
         }
 
         return $all;
+    }
+
+    private static function minutes(mixed $value): ?int
+    {
+        return is_numeric($value) && (float) $value >= 0 ? (int) round((float) $value) : null;
     }
 
     private static function string(mixed $value): ?string
