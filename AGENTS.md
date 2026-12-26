@@ -258,7 +258,17 @@ If any command fails, repeat the process from the beginning.
 * Full sync `account-manager:report-users` (daily 04:45): `PUT /api/service-users` with all non-trashed users in chunks
   of 5000, header `X-Sync-Started-At` (same for every chunk), `complete: false` except on the last chunk (the
   AccountManager removes users not seen since the sync started); no users: one empty complete request.
-* Tests: `AccountManagerUsersTest` (`Http::fake`).
+* `app_user.deleted` (a moderator or admin of the AccountManager deletes a reported LOCAL user; `data.user.external_id` =
+  our user id as string, `email` optional; `ACCOUNT_MANAGER_REPORT_USERS` opens the webhook too): applied synchronously
+  in `AccountManagerWebhookController::deleteAppUser()` (the AccountManager waits 10 s, no retries). 200
+  `{"result":"deleted"}` / `{"result":"not_found"}` (unknown id; a repeated `event_id` never deletes, the event id is
+  claimed first), 409 `{"result":"refused","reason":…}` in this order: `mismatch` (email given and not the user's,
+  case-insensitive), `linked` (`oidc_sub`: only `user.deleted` of the person), `protected` (every admin: an unlinked admin
+  is the emergency password access, so the last admin is covered too); a refused or failed event is released. Deletion
+  = `UserDeletion` with `shared_content` like `user.deleted` (users in the trash are deleted for good too), no mails,
+  `Log::info` with user id and event id only; `UserObserver::forceDeleted` reports the deletion, so the AccountManager
+  row goes away.
+* Tests: `AccountManagerUsersTest` (`Http::fake`), `AccountManagerAppUserDeletionTest`.
 
 ## Announcements from the AccountManager (`ANNOUNCEMENTS_DRIVER=account-manager`)
 
@@ -328,7 +338,7 @@ If any command fails, repeat the process from the beginning.
   (daily 04:30) fetches it for every linked user (a failure stops the run, the state stays). Snapshots are stored when
   the driver or the admin source is `account-manager` and the AccountManager is configured (`Entitlements::syncEnabled()`).
 * Webhook `POST /api/account-manager/webhook` (`AccountManagerWebhookController`): open when households are mirrored,
-  entitlements are synced or announcements are mirrored, otherwise 404. Same signature check and `event_id` idempotency; `entitlements.changed` is applied
+  entitlements are synced, announcements are mirrored or users are reported, otherwise 404. Same signature check and `event_id` idempotency; `entitlements.changed` is applied
   right away in one transaction with the event row (`service` must be ours, otherwise 422; unknown statuses count as
   `none`), `user.deleted` by the queued `DeleteAccountManagerUser`, household events as before, unknown types 204.
 * Access (driver account-manager): `EnsureEntitlementAccess` (web group, panel middleware, API and MCP routes) signs out a
@@ -889,7 +899,7 @@ Important test areas:
 * households (membership, roles, last admin, invitations, driver) and cookbook access through households
 * households from the AccountManager (webhook signature, idempotency, versions, sync, import, AccountManager down)
 * entitlements from the AccountManager (snapshots, admin source, blocked access, user.deleted, sync, AccountManager down)
-* users reported to the AccountManager (payload, triggers, deletion, full sync chunks, AccountManager down)
+* users reported to the AccountManager (payload, triggers, deletion, full sync chunks, AccountManager down, app_user.deleted)
 * announcements from the AccountManager (sync, webhook, visibility, read/dismiss, push/e-mail consent, exactly once, unsubscribe, delivery reports)
 * recipe visibility, including photo access
 * API (OAuth, visibility, search ranking, scaling, recipe creation)
