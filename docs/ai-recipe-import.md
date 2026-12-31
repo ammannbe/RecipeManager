@@ -44,6 +44,7 @@ anderes Kochbuch zu kopieren. Bilder werden beim Export standardmässig weggelas
 - Pro Import genau ein Rezept.
 - Bilder im JSON entweder als Base64-Data-URI oder als öffentliche, direkt herunterladbare URL.
   Erlaubt sind JPEG, PNG, WebP und GIF bis 5 MB, maximal 10 Bilder. Optional pro Bild eine Quelle
-  (`source`) und ein KI-generiert-Kennzeichen (`is_ai_generated`).
+  (`source`) und eine KI-Kennzeichnung (`ai_mark`: `original`, `enhanced` oder `generated`; das ältere
+  `is_ai_generated` wird noch gelesen, wenn `ai_mark` fehlt).
 - KI-Fotos erhalten die Quelle `OPENAI_IMAGE_SOURCE` (Standard «ChatGPT (OpenAI)»).
 - Ein Rezept mit gleichem Namen im selben Kochbuch wird abgelehnt.
