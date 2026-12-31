@@ -12,6 +12,12 @@ The app manages:
 - foods
 - tags
 
+## Decisions
+
+* Why deliberate choices were made (and what was rejected) is recorded in `docs/decisions/` (index: `docs/decisions/README.md`).
+* Read the index and the matching entry before changing behaviour that looks deliberate.
+* A new non-obvious decision gets a new file there; this file keeps only the one-line rule with `(see docs/decisions/NNNN)`.
+
 ## Tech Stack
 
 - Laravel v13
@@ -58,7 +64,7 @@ If any command fails, repeat the process from the beginning.
 * Use Filament for main CRUD interfaces.
 * Only authenticated users can access the app backend.
 * Guests may only see recipes that are published.
-* Recipe photos live on the private `recipes` disk and are served through an authorized route. Never move them back under `public/`.
+* Recipe photos live on the private `recipes` disk and are served through an authorized route. Never move them back under `public/` (see docs/decisions/0006).
 
 ## Authentication Rules
 
@@ -101,12 +107,10 @@ If any command fails, repeat the process from the beginning.
 
 ### Linked accounts are SSO-only (reference for Shoppinglist and Chorelist)
 
-* A linked account (`oidc_sub` set, `User::isLinkedToOidc()`) signs in through the provider only. All rules live in
+* A linked account (`oidc_sub` set, `User::isLinkedToOidc()`) signs in through the provider only (see docs/decisions/0019). All rules live in
   `App\Auth\OidcAccount`; `UserObserver::saving` throws if a linked account would get a password (link/unlink only
   through `OidcAccount`, the factory drops the password of `linked()` users).
-* Remember-me for accounts without password: `User::getAuthPassword()` returns `''` instead of null, because Laravel's
-  `SessionGuard::userFromRecaller()` refuses users whose password is not a string (linked users were signed out whenever
-  the session expired). Same in Shoppinglist, Chorelist and AccountManager. Tests `RememberLoginTest`.
+* Remember-me for accounts without password: `User::getAuthPassword()` returns `''` instead of null (see docs/decisions/0022). Same in Shoppinglist, Chorelist and AccountManager. Tests `RememberLoginTest`.
 * Linking (first OIDC sign-in matched by e-mail, or "Link …" in the profile) = `OidcAccount::link()`: password null,
   remember token rotated, password reset tokens deleted, the user's other sessions deleted (database session driver
   only; other drivers: they run out after `SESSION_LIFETIME`, `AuthenticateSession` skips users without password),
@@ -117,9 +121,8 @@ If any command fails, repeat the process from the beginning.
   `oidc.password_confirmed_at`, `/auth/oidc/redirect?link=1` needs it (5 min, used once), otherwise back to the profile.
 * Local login: `Login::isUserAllowedToAccessPanel()` refuses linked accounts (also with a leftover password) and
   `throwFailureValidationException()` answers "This account is connected to :provider. Sign in with :provider."
-  (`OidcAccount::message()`, :provider = `OidcLabel`). Enumeration: this only adds "linked or not" for addresses
-  whose account exists, which registration ("already taken") and the reset page ("can't find a user") tell anyway;
-  unknown addresses and wrong passwords keep Filament's message, the login stays rate limited.
+  (`OidcAccount::message()`, :provider = `OidcLabel`). Unknown addresses and wrong passwords keep Filament's
+  message, the login stays rate limited (enumeration trade-off: see docs/decisions/0019).
 * Password reset (`App\Filament\Auth\RequestPasswordReset`/`ResetPassword`): a linked account gets no token but the
   mail `SignInWithOidcNotice` (once per 15 min) and the page shows the same "sent" message as for any account; a
   reset link of a linked account (e.g. older than the link) is refused with the message above and its token deleted.
@@ -190,7 +193,7 @@ If any command fails, repeat the process from the beginning.
 * Access: every check goes through `Cookbook::grants()` / `sharesFor()` (personal membership + shares of the user's
   households, grants add up) and the query scope `Cookbook::scopeSharedWith($user, $grants)`, used by
   `Cookbook::visibleTo()`/`administeredBy()`, `Recipe::visibleTo()`, the Recipe/Cookbook resources and
-  `MyCookbooksWidget`. Never query `cookbook_user` directly for access. Tests: `HouseholdTest`, `HouseholdSharingTest`.
+  `MyCookbooksWidget`. Never query `cookbook_user` directly for access (see docs/decisions/0018). Tests: `HouseholdTest`, `HouseholdSharingTest`.
 
 ### Households from the AccountManager (`HOUSEHOLDS_DRIVER=account-manager`)
 
@@ -207,7 +210,7 @@ If any command fails, repeat the process from the beginning.
   (retried while the AccountManager is down). Always 204 for duplicates, stale and unknown types.
 * Every event and API answer is a full snapshot: name, members by `oidc_sub` (unknown subjects →
   `household_pending_members`, attached on the first OIDC sign-in or link), roles, all other members removed.
-  Webhooks apply only `version > account_manager_version`, API answers always apply (current truth, also with a lower version, e.g. after a backup restore of the AccountManager). `household.deleted` (or 404) deletes the
+  Webhooks apply only `version > account_manager_version`, API answers always apply, also with a lower version (see docs/decisions/0021). `household.deleted` (or 404) deletes the
   household: memberships, pending members and `cookbook_household` go with it (FK cascades), cookbooks and recipes stay
   with their owners. Events of unknown households are confirmed with `GET /api/households/{uuid}` (404: nothing is
   created). Cookbook access needs no extra step: it is resolved through the membership (`Cookbook::grants()`), so
@@ -262,7 +265,7 @@ If any command fails, repeat the process from the beginning.
   our user id as string, `email` optional; `ACCOUNT_MANAGER_REPORT_USERS` opens the webhook too): applied synchronously
   in `AccountManagerWebhookController::deleteAppUser()` (the AccountManager waits 10 s, no retries). 200
   `{"result":"deleted"}` / `{"result":"not_found"}` (unknown id; a repeated `event_id` never deletes, the event id is
-  claimed first), 409 `{"result":"refused","reason":…}` in this order: `mismatch` (email given and not the user's,
+  claimed first), 409 `{"result":"refused","reason":…}` (see docs/decisions/0038) in this order: `mismatch` (email given and not the user's,
   case-insensitive), `linked` (`oidc_sub`: only `user.deleted` of the person), `protected` (every admin: an unlinked admin
   is the emergency password access, so the last admin is covered too); a refused or failed event is released. Deletion
   = `UserDeletion` with `shared_content` like `user.deleted` (users in the trash are deleted for good too), no mails,
@@ -285,8 +288,7 @@ If any command fails, repeat the process from the beginning.
 * Sync `AccountManagerAnnouncements::sync()` (command `account-manager:sync-announcements`, every 15 min; `--full` daily
   04:50; webhook `announcements.changed` → queued `SyncAccountManagerAnnouncements`, once per `event_id`): `since` = the
   stored `server_time` (cache `announcements:server_time`, missing = full), upsert by uuid (same `updated_at`: nothing
-  written), `deleted` and copies missing in a full list get `withdrawn_at` (hidden, never deleted, so they are not sent
-  again when they come back). Invalid items are skipped, unknown types count as `info`, unknown channels dropped,
+  written), `deleted` and copies missing in a full list get `withdrawn_at` (hidden, never deleted; see docs/decisions/0024). Invalid items are skipped, unknown types count as `info`, unknown channels dropped,
   links/images only http(s). A cache lock serializes the runs. AccountManager down: the last state stays.
 * Visibility (`Announcement::scopeVisibleTo($user, $channel)`): not withdrawn, published, not expired, the channel;
   users registered after `publish_at` only see `maintenance`. Texts in the app locale, otherwise the other one;
@@ -296,8 +298,7 @@ If any command fails, repeat the process from the beginning.
   what was unread. `banner`: `filament/announcement-banner` (render hook `CONTENT_START`, same pattern as the OIDC
   nudge): the newest not closed one, "Close" posts to `/announcements/{id}/dismiss` (`dismissed_at`, also `read_at`).
 * Push and e-mail (`AnnouncementSender`, after every sync): per announcement and channel claimed once
-  (`*_dispatched_at`, atomic update), only within `send_max_age_days` after `publish_at` (switching the driver on does
-  not mail old news), then `SendAnnouncementBatch` jobs of `batch_size` users. Each batch re-checks the consent, skips
+  (`*_dispatched_at`, atomic update), only within `send_max_age_days` after `publish_at`, then `SendAnnouncementBatch` jobs of `batch_size` users. Each batch re-checks the consent, skips
   withdrawn/expired announcements and inserts the user into `announcement_deliveries` before sending (never twice,
   also with overlapping runs or retries), then reports `POST /api/announcements/{uuid}/deliveries` with the counts of
   its users from that table (`batch` = `{channel}-{first id}-{last id}`, a retry replaces the numbers; failures only log).
@@ -327,12 +328,12 @@ If any command fails, repeat the process from the beginning.
   (`RecipeAssistant::featureEnabled()`; the toggle in the user section is disabled for those linked users). Account-manager driver: linked users (`oidc_sub`) get the stored snapshot (features only while
   `active`); never synced = access but no features; users without a linked sign-in keep the local behaviour.
 * Admin rights: always `$user->isAdmin()` / `User::query()->admins()`, never `users.admin` directly (policies, resources,
-  widgets, import, mails). `AUTH_ADMIN_SOURCE=account-manager`: linked users are admins only with `admin: true` in an
+  widgets, import, mails; see docs/decisions/0020). `AUTH_ADMIN_SOURCE=account-manager`: linked users are admins only with `admin: true` in an
   active snapshot (the local flag of linked users is ignored and read-only in the author form), unlinked admins
   (emergency admins) stay admins.
 * Storage: `user_entitlements` (user_id unique, status, admin, features JSON, version, synced_at; model `UserEntitlement`,
   `User::entitlement()`), dropped when `oidc_sub` changes (`UserObserver::updated`, versions count per subject).
-  `App\Entitlements\AccountManagerEntitlements`: webhooks apply only `version > stored`, API answers always apply (current truth, also with a lower version, e.g. after a backup restore of the AccountManager); 404 sets
+  `App\Entitlements\AccountManagerEntitlements`: webhooks apply only `version > stored`, API answers always apply, also with a lower version (see docs/decisions/0021); 404 sets
   `none` and keeps the version. `entitlements.changed` for unknown subjects is ignored (204): the OIDC callback fetches the
   snapshot (`syncOnSignIn()`, total timeout 5 s, failures keep the last state and only log) and `entitlements:sync`
   (daily 04:30) fetches it for every linked user (a failure stops the run, the state stays). Snapshots are stored when
@@ -351,7 +352,7 @@ If any command fails, repeat the process from the beginning.
   (`UserObserver`, `Households::forget()`), OAuth tokens/codes/clients, MCP grants, sessions (database driver), drafts
   and import photos; then the user and the author are force deleted. AI usage rows stay without user. Applied whenever the
   webhook is open (also with only mirrored households). Removing the access is no deletion (`status: none`).
-* Shared cookbooks of a deleted user: mode per deletion (`UserDeletion::delete($user, $mode)`, `UserDeletion::mode()`):
+* Shared cookbooks of a deleted user (see docs/decisions/0028): mode per deletion (`UserDeletion::delete($user, $mode)`, `UserDeletion::mode()`):
   a valid choice of the deleting admin wins, i.e. the optional `shared_content` (`transfer`|`delete`) of `user.deleted`
   (controller → `DeleteAccountManagerUser::$sharedContent` → `AccountManagerEntitlements::handleDeleted()`; missing,
   unknown or non-string values = no choice, never an error) or the radio of «Konto endgültig löschen» (below);
@@ -408,7 +409,7 @@ JSON API for the companion app "Shoppinglist", secured with Laravel Passport
   Times (search and detail, additive): `prep_minutes`, `cook_minutes`, `wait_minutes`, `total_minutes` (see "Times").
   Each ingredient has `converted` (`{amount, amount_max, unit}` in g/kg or ml/dl/l, scaled, see
   "Unit conversion"), null without amount or conversion data.
-* The API never creates recipes, foods, units etc. directly. `POST /api/recipe-drafts` takes a
+* The API never creates recipes, foods, units etc. directly (see docs/decisions/0008). `POST /api/recipe-drafts` takes a
   recipe in the import JSON format (`RecipeJsonValidator`, no photos), stores it as `RecipeDraft`
   (own user, expires after 24 h, pruned daily by `recipe-drafts:prune`) and returns the URL
   `/admin/import-recipe?draft=<uuid>`. The import wizard loads the draft and starts at "Resolve",
@@ -428,10 +429,9 @@ JSON API for the companion app "Shoppinglist", secured with Laravel Passport
   valid access token for the client.
 * Trusted clients (`PASSPORT_TRUSTED_CLIENTS`, comma separated client IDs, `App\Models\OAuthClient`):
   own companion apps skip the approval screen for verified users. Their guests always get the
-  login form, never the OIDC provider directly (an unlinked account would be linked by e-mail),
-  and the password form is shown even with `AUTH_LOCAL_ENABLED=false` or the OIDC login enabled,
-  so accounts without OIDC sign-in can connect too (`Login::connectsCompanionApp()`, from the
-  intended `/oauth/authorize` URL). Linked accounts still sign in through the provider only.
+  login form, never the OIDC provider directly, and the password form is shown even with
+  `AUTH_LOCAL_ENABLED=false` or the OIDC login enabled (`Login::connectsCompanionApp()`, from the
+  intended `/oauth/authorize` URL; see docs/decisions/0023). Linked accounts still sign in through the provider only.
 * Create the client once per Shoppinglist installation and give its ID and secret to Shoppinglist
   (the secret is shown only once):
 
@@ -451,7 +451,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_QUALITY`, `OPENAI_IMAGE_INPUT_FIDELITY` (edits, empty = not sent),
   `OPENAI_IMAGE_SOURCE`, `OPENAI_HOURLY_LIMIT` default 20). Without a key the
   AI features are hidden. One global key; `App\Ai\OpenAiClient` (Responses API with strict JSON schema
-  + Images API via `Http`, no SDK, same as Shoppinglist) logs the token usage per request.
+  + Images API via `Http`, no SDK, same as Shoppinglist) logs the token usage per request (see docs/decisions/0012).
 * Access: `App\Ai\RecipeAssistant::allows()`: verified users with the AI features: `users.ai_enabled` (default on,
   admins switch it off in the Author resource's user section), with `ENTITLEMENTS_DRIVER=account-manager` for linked
   users the feature `recipes.ai` (`RecipeAssistant::FEATURE`) from the AccountManager instead. Every request (recipe or photo) counts
@@ -468,7 +468,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   "Remove AI photo", pruned after a day by `recipe-drafts:prune`), both added after the import through `RecipePhotos`
   (AI photo marked like below, a failure only warns)), 3. "Confirm". Drafts start at
   "Resolve" with cookbook and visibility there. The manual way
-  (prompt for an external AI chat) is gone. The recipe edit page has "Create photo with AI" (`RecipeAssistant::image()`,
+  (prompt for an external AI chat) is gone (see docs/decisions/0012). The recipe edit page has "Create photo with AI" (`RecipeAssistant::image()`,
   also MCP `generate-recipe-photo`). Generated photos are stored like
   uploads with `ai_mark` `generated` and the source `OPENAI_IMAGE_SOURCE` (default "ChatGPT (OpenAI)").
 * "Enhance with AI" (item action of the photo repeater on the edit page, only with `allows()` + update rights, not for
@@ -477,7 +477,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   `DEFAULT_ENHANCE_INSTRUCTION`, a translation key: «Licht, Farben, Schärfe und Bildgeometrie verbessern, ohne das Gericht
   zu verändern.»; empty = its English text). The result is an additional photo marked `enhanced` (a copy of a
   `generated` photo stays `generated`, `OPENAI_IMAGE_SOURCE`), the original stays; feature `image_edit`.
-* Photo guard (`RecipeAssistant::guard()`, before every image request of `dishPhoto()`/`image()`/`enhance()`, so
+* Photo guard (see docs/decisions/0026; `RecipeAssistant::guard()`, before every image request of `dishPhoto()`/`image()`/`enhance()`, so
   wizard, edit page and MCP): a strict-schema Responses request (feature `photo_check`, no image) classifies
   `depicts_food`, `safe`, `request_on_topic`; enhancing also sends the photo. User values (dish name, foods,
   instruction) go as JSON between `<<<DATA`/`DATA>>>` (`JSON_HEX_TAG`), never into the instructions, which tell the
@@ -492,12 +492,12 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   `PhotoAiMark::fromArray()` falls back to `is_ai_generated`). Edit form: button group «Original | KI optimiert | KI
   generiert» (`ToggleButtons`), captions show one label (`Document::aiLabel()`). Import JSON, export and MCP
   `add-recipe-photo` use `ai_mark`; a contradicting `is_ai_generated` is refused (`AgreesWithAiMark`). Photos enhanced
-  before the mark existed stay `generated` (indistinguishable, both stored with the `-ai-` suffix).
+  before the mark existed stay `generated` (see docs/decisions/0027).
 * Photos: `App\Services\RecipePhotos` (content-based MIME check JPEG/PNG/WebP/GIF via finfo, base64 data URIs,
   appending to `photos` under a row lock, the file is removed if saving fails) is shared by the JSON import, MCP and
   AI photos. MCP and AI photos (`add-recipe-photo`, `generate-recipe-photo`, "Create photo with AI", "Enhance with AI")
   stop at `RecipeJsonSchema::MAX_PHOTOS` (10, like the JSON import; checked before downloading or the AI request).
-  Downloads go through `App\Services\PublicHttp` (also `RecipePage` and `ImageDownloader`): public http(s) hosts only
+  Downloads go through `App\Services\PublicHttp` (see docs/decisions/0016; also `RecipePage` and `ImageDownloader`): public http(s) hosts only
   (`isPublicIp()`: no private/reserved/CGNAT/benchmark/6to4/NAT64 ranges, IPv4-mapped IPv6 judged by its IPv4), no
   port/user, redirects checked again, cURL pinned to all checked IPs (CURLOPT_RESOLVE, IPv4 first), total timeout,
   `Accept-Encoding: identity` without decoding (no gzip bombs), transfer aborted above the size limit (Content-Length
@@ -505,7 +505,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   `stream` (Guzzle's stream handler rejects the `curl` option). Limits: base64 5 MB
   (`RecipeJsonSchema::MAX_PHOTO_BYTES`, travels inside the JSON payload), MCP URL downloads 10 MB
   (`RecipePhotos::MAX_DOWNLOAD_BYTES`, like the wizard upload), JSON import URLs 5 MB.
-* Swiss spelling: `RECIPE_SPELLING` (`config/app.php` `recipe_spelling`, default `de_CH`, any other value such as
+* Swiss spelling (see docs/decisions/0015): `RECIPE_SPELLING` (`config/app.php` `recipe_spelling`, default `de_CH`, any other value such as
   `de_DE` disables it). `App\Services\SwissSpelling`: rule 9 of the import prompt, the MCP server instructions and
   the create/update tool descriptions ask for "ss" instead of "ß"; as safety net "ß" becomes "ss" in the AI import
   result (`RecipeAssistant::recipe()`), in pasted JSON and drafts (`ImportRecipe::parse()`, the textarea keeps its
@@ -527,7 +527,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   dynamic client registration `POST /oauth/register`, throttled 10/min). Clients: Claude Code, Codex, OpenClaw,
   Claude Desktop … (remote MCP over HTTP + OAuth, no plugin). Public clients with PKCE, scope `mcp:use`
   (registered in `AppServiceProvider` next to `recipes`, otherwise our `tokensCan()` would drop it).
-* Permissions: laravel/mcp knows only the one scope, so the approval screen (`passport/authorize.blade.php`,
+* Permissions (see docs/decisions/0013): laravel/mcp knows only the one scope, so the approval screen (`passport/authorize.blade.php`,
   MCP clients detected by the `mcp:use` scope) shows checkboxes (`App\Mcp\McpPermission`: read, create,
   update, delete) and posts to `POST /oauth/authorize/mcp` (`McpAuthorizationController`): stores
   `mcp_grants` (user + OAuth client + permissions, `last_used_at`) and then calls Passport's approval.
@@ -566,7 +566,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
 ## Lookup Requests and Import Decisions
 
 * Foods, units, ingredient attributes and tags use `Requestable` (`requested_by`, `requested_at`):
-  non-admins create them in the import wizard as requests (`LookupType::createsRequest()`), usable
+  non-admins create them in the import wizard as requests (`LookupType::createsRequest()`, see docs/decisions/0009), usable
   in their recipe right away. Choosing "create" in the wizard shows the name (prefilled, editable; a name
   that already exists selects that entry instead) and for foods the ingredient attributes (tags, written into the JSON
   of every ingredient with that food; unknown ones then need a decision like other values), collapsible conversion fields (measure,
@@ -594,7 +594,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
 
 ## Recipe names and trash
 
-* Names are unique per cookbook, trashed recipes included (unique index `name` + `cookbook_id`); without
+* Names are unique per cookbook, trashed recipes included (see docs/decisions/0014) (unique index `name` + `cookbook_id`); without
   cookbook per author, which only `App\Services\RecipeNames` checks (MariaDB lets NULLs repeat):
   `findDuplicate()`, `availableName()` ("Name (2)", "(3)" … within 100 chars), `rule()`.
   `RecipeImporter` checks the effective cookbook (explicit choice, else the JSON's) and author.
@@ -663,12 +663,12 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   `2026_11_15_090000_fill_missing_food_conversions`); add another one when the data grows. The data covers
   the foods used in recipes: densities measured loosely in a spoon/cup, null where a volume makes no sense
   (whole meat, sausages, bread, whole fruit/vegetables, salads, dough, chocolate bars). Foods whose units
-  mean different things (Kaffee, Gemüsebouillon: liquid or powder) are left out on purpose.
+  mean different things (Kaffee, Gemüsebouillon: liquid or powder) are left out on purpose (see docs/decisions/0017).
 
 ## Servings
 
-* `recipes.serving_unit` (`App\Enums\ServingUnit`, owner decision 2026-12: a selection from a fixed list, no free
-  text, no "other"): stable English keys with German singular/plural labels (content like ingredient units, not
+* `recipes.serving_unit` (`App\Enums\ServingUnit`, a selection from a fixed list, no free
+  text, no "other"; see docs/decisions/0033): stable English keys with German singular/plural labels (content like ingredient units, not
   translated), each implying the kind and the scaling (`catalog()`: key, singular, plural, kind, `scaling`
   `persons`|`whole_units`|`multiple`). Portions: `portion` (also «Personen»); batch: `tray`, `springform`, `loaf_tin`
   (Cakeform/Kastenform), `tin` (Form), `gugelhopf`, `cake`, `bread` (also «Laib»), `braid` (Zopf); yield: `piece`,
@@ -685,7 +685,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
 * `recipes.servings` decimal(5,1) (half portions, default 4 kept),
   `servings_kind` (`App\Enums\ServingsKind`): `portions` (default, scaled by persons), `batch` (fixed units Blech,
   Form/Springform/Cakeform, Gugelhopf, Laib, Kuchen, Zopf, Brot, scaled in whole units, with `portions_per_batch`)
-  and `yield` (owner decision 2026-12: Stück, Gläser, Tafeln, Liter/dl, Flaschen, Guetzli, Säckli … one batch
+  and `yield` (see docs/decisions/0031: Stück, Gläser, Tafeln, Liter/dl, Flaschen, Guetzli, Säckli … one batch
   makes; never scaled by persons, only as a multiple of the recipe; `ServingsKind::scalesWithPersons()`).
   Rules in `App\Services\Servings`: `BATCH_PATTERN` (also MariaDB `REGEXP`), `YIELD_PATTERN` (PHP only; a type naming
   portions/persons is no yield, a batch unit wins: «Stück (1 Blech)» = batch), `kindForType()`,
@@ -708,9 +708,8 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   `Servings::REVIEW_REASONS`): no servings, portions ≤ 1, ≥ 20 (not for yields), batch type as portions, batch or
   yield without a fitting unit; never recipes with `servings_checked_at`. "Confirm servings" (row and bulk action,
   `RecipeServingsActions`, update right) sets it without touching `updated_at`; any change of servings, type, kind or
-  portions per unit clears it (`Recipe::booted()` `saving`; `saveQuietly()` of apply-servings keeps it). Decision:
-  the kind alone leaves correct 1- or 30-portion recipes in the list forever, so the marker covers what the kind cannot.
-* Review flow (AI only proposes, a human reviews): `ddev artisan recipes:audit-servings [--reason=…]
+  portions per unit clears it (`Recipe::booted()` `saving`; `saveQuietly()` of apply-servings keeps it; see docs/decisions/0032).
+* Review flow (AI only proposes, a human reviews; see docs/decisions/0025): `ddev artisan recipes:audit-servings [--reason=…]
   [--format=table|csv|json] [--output=file] [--proposals=file]` lists suspicious recipes with reason codes
   (`Servings::REASONS`). `ddev artisan recipes:apply-servings <file> [--dry-run]` applies a reviewed JSON array of `{id,
   servings_before, servings_after, kind_after?, type_after?, portions_per_batch_after?, reason}` (optional
@@ -719,13 +718,12 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   recipe row only (its own `updated_at`, no ingredients). Every change goes to `recipe_servings_changes`
   (before/after JSON, reason, source file, batch uuid, `applied_at`, `reverted_at`); undo a run with
   `recipes:apply-servings --revert=<batch> [--dry-run]` (only where the values still equal `after`).
-* Exact matches in the migration (owner decision 2026-12-24): `2026_12_24_090000_add_serving_unit_to_recipes_table`
+* Exact matches in the migration (see docs/decisions/0036): `2026_12_24_090000_add_serving_unit_to_recipes_table`
   sets `serving_unit` where the legacy text is a unit 1:1 (`ServingUnit::fromText()`: key or exact synonym,
   case-insensitive, trimmed; «Kuchen», «Blech», «Laib», «Personen»; never partial or fuzzy) and the unit's kind is the
   recipe's current kind (query builder: `serving_type`, kind, `updated_at`, `servings_checked_at` untouched; down drops
   the column, nothing is lost). Those recipes show no «Bisher: …» remark. A kind change («Stück»/«Liter»/«dl» on a
-  portions recipe → yield) is never made by the migration: they stay for the unit backfill. Locally (copy of
-  2026-12-10): 140 of 402 assigned, 79 exact texts with another kind left.
+  portions recipe → yield) is never made by the migration: they stay for the unit backfill.
 * Unit backfill (the rest of the existing recipes, a separate approved production step):
   `recipes:audit-servings --unit-proposals=storage/app/servings-units.json` writes `Servings::unitProposal()` for
   every recipe still without unit (the migration's exact matches are skipped) (`unit_after`, `kind_after` = the unit's kind, all before values, `match`: `exact`,
@@ -744,15 +742,15 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
 
 ## Times
 
-* Owner decision 2026-12: three single values in minutes, no ranges: `recipes.prep_minutes` («Vorbereiten», active
+* Three single values in minutes, no ranges (see docs/decisions/0034): `recipes.prep_minutes` («Vorbereiten», active
   preparation), `cook_minutes` («Kochen», active cooking/baking), `wait_minutes` («Wartezeit»: rest, bake unattended,
   chill, rise, marinate); nullable unsigned integers, 0–10080 (`App\Services\RecipeTimes::MAX_MINUTES`). Schema
-  (migration `2026_12_24_100000`), then a data step (owner decision 2026-12-24, `2026_12_24_100100_copy_total_time_to_cook_minutes`):
+  (migration `2026_12_24_100000`), then a data step (see docs/decisions/0037, `2026_12_24_100100_copy_total_time_to_cook_minutes`):
   existing recipes keep their total and also get it as «Kochen» (`cook_minutes`) where no part is set and the total is
   above 0; «Vorbereiten»/«Wartezeit» stay empty (no guessing), `updated_at` untouched. The total then equals the sum,
   so it keeps following the parts (shorter cooking lowers it, an added preparation time raises it) until it is set by
   hand. down() clears `cook_minutes` only where it still equals the total and preparation/waiting are empty (also a cooking
-  time edited later while it is the only part: the total follows it, so it looks the same). Locally (copy of 2026-12-10): 103 of 402.
+  time edited later while it is the only part: the total follows it, so it looks the same).
 * `preparation_time` («Zubereitungszeit», time column, cast `datetime:H:i`, max 23:59) stays the total and keeps its
   meaning everywhere (quick filter ≤ 30 min, cards, list, API, MCP, export). `Recipe::booted()` `saving`: an empty
   total becomes the sum of the parts and follows them while it still equals their previous sum; a total set by hand
@@ -818,12 +816,12 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   30 Min.», «10–12 Minuten» → lower bound, «1½ Stunden», «eine halbe Stunde», «30 Sekunden»; max. 2 days) into
   `<button class="cook-timer" data-timer-seconds>` chips. JS: `resources/js/cooking-mode.js` (Alpine `cookingMode`) +
   pure helpers `resources/js/cooking/timers.js` (no JS test runner in the project: parsing lives in PHP and is tested
-  there); one step at a time, swipe/arrow keys/PageUp/PageDown, big Back/Next buttons, progress bar, step overview,
+  there, see docs/decisions/0035); one step at a time, swipe/arrow keys/PageUp/PageDown, big Back/Next buttons, progress bar, step overview,
   Screen Wake Lock (re-requested on `visibilitychange`, status chip, «nicht unterstützt» fallback), optional
   Fullscreen API, parallel timers (keep running across steps and reloads via `endsAt`; WebAudio beep, no audio file,
   unlocked by the first tap, a hint asks for one after a reload; `navigator.vibrate`; ⏰ in the title), ingredient
   checklist panel (`recipes.partials.ingredient` with `checklist`, 44 px rows, `recipeServings` with `start`, shared
-  `recipes.partials.unit-mode-select`). Layout of the panel is CSS only (owner request 2026-12-24): one `<aside
+  `recipes.partials.unit-mode-select`). Layout of the panel is CSS only (see docs/decisions/0035): one `<aside
   id="cook-ingredients">` outside `<main>` (swipes are handled on the step only), a column beside the step with
   timers and Back/Next under the step where there is room (Tailwind variant `cook-wide` in `app.css`: width ≥ 900 px
   and height ≥ 560 px, i.e. tablet landscape and desktop, not phones in landscape), otherwise the sheet opened by
@@ -848,7 +846,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
 
 * Like Shoppinglist/Chorelist the app can be installed and read offline, but it is server rendered (no app shell, no
   RxDB): pages are kept as HTML. Read only offline: every change goes through the panel, which needs a connection.
-  No package (no `vite-plugin-pwa`/Workbox), no Vitest: the worker is plain JS.
+  No package (no `vite-plugin-pwa`/Workbox), no Vitest: the worker is plain JS (see docs/decisions/0029).
 * `GET /sw.js` (`OfflineController::serviceWorker()`, without the `web` middleware: no session, no cookies, `no-cache`)
   serves `resources/js/service-worker.js` (not bundled by Vite) with `VERSION` (hash of source, precache list,
   settings and the Vite build manifest: every deploy installs a new worker), `SETTINGS` and `PRECACHE`
@@ -867,8 +865,7 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
   user id with `APP_KEY`, 20 hex, `guest` for guests); public pages also carry `<meta name="offline-user">`
   (`partials/offline-meta`). Caches `rm-pages-<key>`/`rm-photos-<key>`; whenever a response or page names another user
   (sign-in, sign-out, another account, session ended, access blocked by the AccountManager: the user is signed out) the
-  worker deletes every other user's caches at once. Unlike Shoppinglist (blocked: local data stays) the copies go,
-  since they are plain pages of possibly private recipes. Offline the last user's copies stay readable on the device.
+  worker deletes every other user's caches at once (see docs/decisions/0030). Offline the last user's copies stay readable on the device.
 * Sync: `offline.js` asks the worker to sync after loading a public page (signed in, online, not Save-Data), at most
   every 6 h: `GET /offline/recipes` (`OfflineController::recipes()`, signed in, `throttle:20,1`): own recipes and those
   of own or shared cookbooks (personally/household, read grant; the rule of `RecipePolicy::view()` without the published
