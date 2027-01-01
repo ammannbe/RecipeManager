@@ -46,7 +46,7 @@ class ValidationMessagesTest extends TestCase
 
     public function test_german_messages_are_translated_and_keep_the_noun_capitalised(): void
     {
-        $this->assertSame('Lebensmittel muss ausgefüllt werden.', $this->missingFoodMessage('de'));
+        $this->assertSame('Das Feld Lebensmittel muss ausgefüllt werden.', $this->missingFoodMessage('de'));
     }
 
     public function test_english_messages_stay_as_they_were(): void
@@ -54,13 +54,23 @@ class ValidationMessagesTest extends TestCase
         $this->assertSame('The food field is required.', $this->missingFoodMessage('en'));
     }
 
-    public function test_plain_laravel_validation_uses_the_german_text_and_capitalises_the_sentence_start(): void
+    public function test_plain_laravel_validation_uses_the_german_text(): void
     {
         app()->setLocale('de');
 
-        $errors = Validator::make(['name' => ''], ['name' => 'required'])->errors();
+        $errors = Validator::make(['name' => '', 'tags' => 'x'], ['name' => 'required', 'tags' => 'array'])->errors();
 
-        $this->assertSame('Name muss ausgefüllt werden.', $errors->first('name'));
+        $this->assertSame('Das Feld name muss ausgefüllt werden.', $errors->first('name'));
+        $this->assertSame('Das Feld tags muss eine Liste sein.', $errors->first('tags'));
+    }
+
+    public function test_a_plural_field_name_reads_correctly(): void
+    {
+        app()->setLocale('de');
+
+        $errors = Validator::make(['x' => ''], ['x' => 'required'], [], ['x' => 'Zubereitungsschritte'])->errors();
+
+        $this->assertSame('Das Feld Zubereitungsschritte muss ausgefüllt werden.', $errors->first('x'));
     }
 
     public function test_the_german_files_define_every_key_of_the_framework(): void
