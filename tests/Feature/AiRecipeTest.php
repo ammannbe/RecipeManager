@@ -679,7 +679,7 @@ class AiRecipeTest extends TestCase
 
         $component = Livewire::test(EditRecipe::class, ['record' => $recipe->getRouteKey()]);
         $component->callAction($this->enhanceAction((string) array_key_first($component->get('data.photos'))))
-            ->assertNotified('Dieses Foto oder diese Anfrage enthält unzulässige Inhalte.');
+            ->assertNotified('Dieses Bild oder diese Anfrage enthält unzulässige Inhalte.');
     }
 
     /**

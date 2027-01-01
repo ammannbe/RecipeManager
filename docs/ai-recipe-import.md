@@ -1,12 +1,12 @@
 # Rezepte importieren
 
 Ein Rezept wird im Backend unter `Rezepte → Rezept importieren` in drei Schritten erfasst. Die KI
-(OpenAI, siehe `AGENTS.md`) liest das Rezept aus einem Foto, PDF, Text oder einer Internet-Adresse.
+(OpenAI, siehe `AGENTS.md`) liest das Rezept aus einem Bild, PDF, Text oder einer Internet-Adresse.
 
 ## Ablauf
 
-1. **Rezept einlesen:** Foto oder PDF hochladen und/oder Rezepttext bzw. die Adresse einer
-   Rezeptseite einfügen. Optional «Zusätzlich ein Foto mit KI erstellen». Im gleichen Schritt
+1. **Rezept einlesen:** Bild oder PDF hochladen und/oder Rezepttext bzw. die Adresse einer
+   Rezeptseite einfügen. Optional «Bild mit KI generieren». Im gleichen Schritt
    werden Kochbuch und Sichtbarkeit gewählt; ohne Kochbuch ist das Rezept standardmässig
    öffentlich, bei einem privaten Kochbuch standardmässig privat. Mit «Weiter» liest die KI das
    Rezept ein (erneut nur, wenn sich die Eingaben geändert haben).
@@ -16,7 +16,7 @@ Ein Rezept wird im Backend unter `Rezepte → Rezept importieren` in drei Schrit
    lässt sich ein bestehender Eintrag wählen, ein neuer beantragen bzw. anlegen oder der Wert
    weglassen.
 3. **Bestätigen:** Zusammenfassung. Nach dem Import wird das Rezept zur Nachbearbeitung
-   geöffnet; ein gewünschtes KI-Foto wird dabei erstellt.
+   geöffnet; ein gewünschtes KI-Bild wird dabei erstellt.
 
 Entwürfe aus der Shoppinglist (`?draft=`) starten direkt bei «Zuordnen», Kochbuch und
 Sichtbarkeit stehen dann dort.
@@ -46,5 +46,5 @@ anderes Kochbuch zu kopieren. Bilder werden beim Export standardmässig weggelas
   Erlaubt sind JPEG, PNG, WebP und GIF bis 5 MB, maximal 10 Bilder. Optional pro Bild eine Quelle
   (`source`) und eine KI-Kennzeichnung (`ai_mark`: `original`, `enhanced` oder `generated`; das ältere
   `is_ai_generated` wird noch gelesen, wenn `ai_mark` fehlt).
-- KI-Fotos erhalten die Quelle `OPENAI_IMAGE_SOURCE` (Standard «ChatGPT (OpenAI)»).
+- KI-Bilder erhalten die Quelle `OPENAI_IMAGE_SOURCE` (Standard «ChatGPT (OpenAI)»).
 - Ein Rezept mit gleichem Namen im selben Kochbuch wird abgelehnt.

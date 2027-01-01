@@ -79,11 +79,12 @@ class GermanTranslationsTest extends TestCase
         }
     }
 
-    public function test_german_texts_use_swiss_quotes_and_no_user_anglicism(): void
+    public function test_german_texts_use_swiss_quotes_and_the_agreed_terms(): void
     {
         foreach ($this->german() as $english => $german) {
             $this->assertStringNotContainsString('"', $german, "Use «…» instead of \"…\": {$english}");
             $this->assertDoesNotMatchRegularExpression('/\b(User|Users|Usern)\b/', $german, "Use \"Benutzer\": {$english}");
+            $this->assertDoesNotMatchRegularExpression('/Foto/', $german, "Use \"Bild\": {$english}");
         }
     }
 
