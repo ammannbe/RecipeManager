@@ -16,12 +16,12 @@ class RecipeInfolist
         return $schema
             ->components([
                 TextEntry::make('cookbook.name')
-                    ->label('Cookbook')
+                    ->label(__('Cookbook'))
                     ->placeholder('-'),
                 TextEntry::make('category.name')
-                    ->label('Category'),
+                    ->label(__('Category')),
                 TextEntry::make('author.name')
-                    ->label('Author'),
+                    ->label(__('Author')),
                 TextEntry::make('name'),
                 TextEntry::make('source')
                     ->label(__('Source'))

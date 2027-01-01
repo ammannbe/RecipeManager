@@ -119,7 +119,7 @@ class RecipeEditPageTest extends TestCase
         $this->assertSame('Add to "Ingredients"', __('filament-forms::components.repeater.actions.add.label', ['label' => 'Ingredients']));
     }
 
-    public function test_the_edit_page_shows_the_quoted_add_buttons(): void
+    public function test_the_edit_page_names_the_single_item_on_the_add_buttons(): void
     {
         $user = User::factory()->admin()->create(['locale' => 'de']);
         $this->actingAs($user);
@@ -127,7 +127,9 @@ class RecipeEditPageTest extends TestCase
 
         $this->get(RecipeResource::getUrl('edit', ['record' => $recipe]))
             ->assertSuccessful()
-            ->assertSee('Zu «', false)
-            ->assertDontSee('Zu Zutaten hinzufügen');
+            ->assertSee('Zutat hinzufügen')
+            ->assertSee('Zutatengruppe hinzufügen')
+            ->assertSee('Bild hinzufügen')
+            ->assertDontSee('Zu «', false);
     }
 }

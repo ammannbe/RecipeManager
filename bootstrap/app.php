@@ -8,6 +8,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -37,4 +38,18 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request): bool => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // An unknown address matches no route and so never reaches the web middleware (SetLocale): its 404 page
+        // takes the language from the browser instead of showing the default one.
+        $exceptions->render(function (NotFoundHttpException $exception, Request $request): null {
+            if ($request->route() === null) {
+                $language = $request->getPreferredLanguage(array_keys(SetLocale::available()));
+
+                if ($language !== null) {
+                    app()->setLocale($language);
+                }
+            }
+
+            return null;
+        });
     })->create();

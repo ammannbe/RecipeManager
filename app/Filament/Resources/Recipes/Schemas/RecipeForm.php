@@ -674,6 +674,7 @@ class RecipeForm
                     ->columnSpanFull(),
                 Repeater::make('photos')
                     ->label(__('Images'))
+                    ->addActionLabel(__('Add image'))
                     ->reorderable()
                     ->visibleOn('edit')
                     ->extraItemActions([self::enhancePhotoAction()])
@@ -705,6 +706,7 @@ class RecipeForm
                     ->label(__('Ingredients without group'))
                     ->relationship('ungroupedIngredients')
                     ->defaultItems(0)
+                    ->addActionLabel(__('Add ingredient'))
                     ->orderColumn('position')
                     ->mutateRelationshipDataBeforeCreateUsing(function (array $data): array {
                         $data['ingredient_group_id'] = null;
@@ -727,6 +729,7 @@ class RecipeForm
                             ->label(__('Ingredient groups'))
                             ->relationship()
                             ->defaultItems(0)
+                            ->addActionLabel(__('Add ingredient group'))
                             ->orderColumn('position')
                             ->reorderable()
                             ->collapsible()
@@ -738,6 +741,7 @@ class RecipeForm
                                 Repeater::make('topLevelIngredients')
                                     ->label(__('Ingredients'))
                                     ->relationship('topLevelIngredients')
+                                    ->addActionLabel(__('Add ingredient'))
                                     ->orderColumn('position')
                                     ->reorderable()
                                     ->extraItemActions([self::alternativesAction(), self::moveIngredientAction()])
