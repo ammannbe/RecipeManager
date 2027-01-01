@@ -110,6 +110,8 @@ class ConnectedAiClients extends Page implements HasTable
                         Notification::make()->success()->title(__('Access revoked'))->send();
                     }),
             ])
+            ->modelLabel(__('AI client'))
+            ->pluralModelLabel(__('AI clients'))
             ->emptyStateHeading(__('No AI client connected yet'))
             ->paginated(false);
     }

@@ -781,8 +781,16 @@ ddev artisan passport:client --name=Shoppinglist --redirect_uri=https://<shoppin
 * The rich editor's JavaScript wraps inline content of list items in a paragraph on load; tight Markdown lists (the
   import) would therefore look changed right away. `RecipeForm` gives `instructions` the state cast
   `ListItemParagraphs`, which does the same on the server, so a freshly loaded form is clean.
-* "Add to …" buttons quote the name (`lang/vendor/filament-forms/*/components.php`: de `Zu «…» hinzufügen`, en
-  `Add to "…"`).
+* "Add …" buttons: every repeater sets an explicit singular `addActionLabel(__('Add ingredient'))` (de «Zutat
+  hinzufügen»); Filament's generic "Add to :label" (`lang/vendor/filament-forms/*/components.php`, de `Zu «…»
+  hinzufügen`, en `Add to "…"`) is only the fallback for a repeater without one.
+* Translations: every UI text goes into `lang/en.json` and `lang/de.json` (same keys, test `LocaleSwitchingTest`). German:
+  informal "du", Swiss spelling (ss), quotes «…», nouns capitalised, "Benutzer" (not "User"), "Lebensmittel" for food.
+  Labels Filament derives from a name ("Created at") or that are plain strings pass through the translator
+  centrally (`translateLabel()` in `AppServiceProvider::boot()`), so a new field name needs its key too.
+  Validation messages: `lang/de/validation.php` (same keys as the framework, test `ValidationMessagesTest`; German
+  attribute names keep the label's capitalisation). Filament's own German texts address "Sie": the ones this app can
+  show are overridden with "du" in `lang/vendor/filament-*/de/` (only the changed keys, nothing else is copied).
 
 ## Mail footer
 

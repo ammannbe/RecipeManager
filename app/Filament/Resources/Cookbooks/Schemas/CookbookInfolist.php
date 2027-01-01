@@ -15,7 +15,7 @@ class CookbookInfolist
             ->components([
                 TextEntry::make('name'),
                 TextEntry::make('author.name')
-                    ->label('Author'),
+                    ->label(__('Author')),
                 IconEntry::make('is_public')
                     ->label(__('Public'))
                     ->boolean(),
