@@ -704,6 +704,7 @@ class RecipeForm
                 Repeater::make('ungroupedIngredients')
                     ->label(__('Ingredients without group'))
                     ->relationship('ungroupedIngredients')
+                    ->defaultItems(0)
                     ->orderColumn('position')
                     ->mutateRelationshipDataBeforeCreateUsing(function (array $data): array {
                         $data['ingredient_group_id'] = null;
@@ -725,6 +726,7 @@ class RecipeForm
                         Repeater::make('ingredientGroups')
                             ->label(__('Ingredient groups'))
                             ->relationship()
+                            ->defaultItems(0)
                             ->orderColumn('position')
                             ->reorderable()
                             ->collapsible()
