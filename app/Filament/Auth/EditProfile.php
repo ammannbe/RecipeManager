@@ -67,6 +67,13 @@ class EditProfile extends BaseEditProfile
         return $schema->components(array_filter([
             $author,
             Section::make(__('Manage account'))->schema([
+                // The provider's picture (App\Auth\OidcAvatar), read-only: it is changed in the AccountManager.
+                View::make('filament.profile-avatar')->viewData([
+                    'user' => $this->profileUser(),
+                    'provider' => $provider,
+                    'managerUrl' => $managerUrl,
+                    'managerName' => $managerUrl !== null ? AccountManagerLabel::get() : null,
+                ]),
                 // Changing it needs the current password (which a linked account has not).
                 TextInput::make('email')
                     ->label(__('filament-panels::auth/pages/edit-profile.form.email.label'))

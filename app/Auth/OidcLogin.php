@@ -21,7 +21,23 @@ class OidcLogin
 {
     public function __construct(private readonly OidcAccount $accounts) {}
 
+    /**
+     * Every sign-in and link also refreshes the profile picture (App\Auth\OidcAvatar; null when the claim is gone).
+     */
     public function resolve(SocialiteUser $identity, ?User $linkTo = null): User
+    {
+        $user = $this->match($identity, $linkTo);
+
+        $user->forceFill(['avatar_url' => OidcAvatar::fromClaims((array) $identity->getRaw())]);
+
+        if ($user->isDirty('avatar_url')) {
+            $user->save();
+        }
+
+        return $user;
+    }
+
+    private function match(SocialiteUser $identity, ?User $linkTo): User
     {
         $sub = $this->subject($identity);
 

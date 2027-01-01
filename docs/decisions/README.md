@@ -65,3 +65,4 @@ See `0000-template.md`.
 | 0036 | [Let the migration assign only exact serving units with the same kind](0036-assign-only-exact-serving-units-in-the-migration.md) | accepted | 2026-12-24 |
 | 0037 | [Copy the total time of existing recipes into the cooking time; guess nothing else](0037-copy-the-total-time-into-the-cooking-time.md) | accepted | 2026-12-24 |
 | 0038 | [Refuse `app_user.deleted` for linked users, admins and mismatched addresses](0038-refuse-app-user-deleted-for-linked-and-admin-users.md) | accepted | 2026-12-26 |
+| 0039 | [Link the provider's profile picture instead of copying it](0039-link-the-provider-profile-picture-instead-of-copying-it.md) | accepted | 2027-01-01 |

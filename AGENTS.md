@@ -148,6 +148,14 @@ If any command fails, repeat the process from the beginning.
   Way back (provider gone, lost provider account): `users:unlink-oidc {emails*} {--all}` unlinks without password,
   the users then use "Forgot password".
 * Tests: `OidcLinkedAccountTest` (shared Socialite mock `Tests\Feature\Concerns\MocksOidcProvider`).
+* Profile picture: `users.avatar_url` = the `picture` claim (`getRaw()`, the package maps no avatar), set by
+  `OidcLogin::resolve()` on every sign-in/link, null when missing; `OidcAvatar::accept()` keeps only `https://` URLs
+  on the host of `AUTH_OIDC_ISSUER`, max. 2048 chars; `OidcAccount::unlink()` clears it; not fillable, hidden.
+  `User::avatarUrl()`/`getFilamentAvatarUrl()` (linked accounts only). Shown in the user menu, account widget and
+  profile («Profilbild», read-only, link to `AccountManagerLabel::profileUrl()`) through the override
+  `resources/views/vendor/filament-panels/components/avatar/user.blade.php` (no referrer, lazy, empty alt, `onerror`
+  → initials). Never stored or fetched server-side; the service worker ignores cross-origin requests; no CSP is sent.
+  Not on the public pages and never for other people (see docs/decisions/0039). Tests `OidcAvatarTest`.
 
 ### OIDC login button and local test
 

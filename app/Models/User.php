@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use App\Announcements\Announcements;
+use App\Auth\OidcAvatar;
 use App\Entitlements\Entitlements;
 use App\Traits\Searchable;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
+use Filament\Models\Contracts\HasAvatar;
 use Filament\Models\Contracts\HasName;
 use Filament\Panel;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -23,7 +25,7 @@ use Laravel\Passport\Contracts\OAuthenticatable;
 use Laravel\Passport\HasApiTokens;
 use NotificationChannels\WebPush\HasPushSubscriptions;
 
-class User extends Authenticatable implements FilamentUser, HasName, MustVerifyEmail, OAuthenticatable
+class User extends Authenticatable implements FilamentUser, HasAvatar, HasName, MustVerifyEmail, OAuthenticatable
 {
     use HasApiTokens;
 
@@ -49,6 +51,7 @@ class User extends Authenticatable implements FilamentUser, HasName, MustVerifyE
         'email_verified_at',
         'password',
         'remember_token',
+        'avatar_url',
     ];
 
     protected $attributes = [
@@ -105,6 +108,23 @@ class User extends Authenticatable implements FilamentUser, HasName, MustVerifyE
     public function isLinkedToOidc(): bool
     {
         return $this->oidc_sub !== null;
+    }
+
+    /**
+     * Profile picture from the OIDC provider (set on every OIDC sign-in, never through forms). Checked again
+     * against the current issuer host, so changing AUTH_OIDC_ISSUER never shows an old picture of another host.
+     */
+    public function avatarUrl(): ?string
+    {
+        return $this->isLinkedToOidc() ? OidcAvatar::accept($this->avatar_url) : null;
+    }
+
+    /**
+     * User menu and account widget; without a picture Filament shows the initials (the default avatar provider).
+     */
+    public function getFilamentAvatarUrl(): ?string
+    {
+        return $this->avatarUrl();
     }
 
     /**
