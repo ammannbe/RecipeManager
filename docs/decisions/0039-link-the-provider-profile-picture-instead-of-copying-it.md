@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2027-01-01
-- Source: Decided by Benjamin (ammannbe), 2027-01-01 (common contract for the Narrenhaus apps); `App\Auth\OidcAvatar`, PR "Show the SSO profile picture".
+- Source: Decided by Benjamin (ammannbe), 2027-01-01 (common contract for the Narrenhaus apps); `App\Auth\OidcAvatar`, PR #27.
 
 ## Context
 
