@@ -642,5 +642,8 @@
     "Timers keep running when you switch steps or reload the page. Sound and vibration only work while this page is open; some browsers play sound only after a tap, phones on silent may stay quiet.": "Timers keep running when you switch steps or reload the page. Sound and vibration only work while this page is open; some browsers play sound only after a tap, phones on silent may stay quiet.",
     "Swipe or use the arrow keys to switch steps.": "Swipe or use the arrow keys to switch steps.",
     "Test sound": "Test sound",
-    "Start cooking mode": "Start cooking mode"
+    "Start cooking mode": "Start cooking mode",
+    "Profile picture": "Profile picture",
+    "You change it in “:name”.": "You change it in “:name”.",
+    "You can add one in “:name”.": "You can add one in “:name”."
 }

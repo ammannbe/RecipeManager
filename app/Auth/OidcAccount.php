@@ -74,6 +74,7 @@ class OidcAccount
 
         $user->forceFill([
             'oidc_sub' => null,
+            'avatar_url' => null,
             'password' => $password,
             'remember_token' => Str::random(60),
         ])->save();
