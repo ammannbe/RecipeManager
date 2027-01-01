@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Auth\OidcProvider;
 use App\Models\OAuthClient;
 use App\Models\User;
+use Filament\Forms\Components\Field;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
@@ -39,6 +41,21 @@ class AppServiceProvider extends ServiceProvider
         // The rich text editor state is deeply nested (doc > list > item > paragraph > text); Livewire's default
         // of 10 levels rejects editing the instructions of a recipe ("exceeds the maximum nesting depth").
         config(['livewire.payload.max_nesting_depth' => 30]);
+
+        // Filament names a field in its validation messages by the label with a lowercased first letter
+        // ("the food field is required"). German labels are nouns and stay capitalised ("Lebensmittel muss
+        // ausgefüllt werden"), so German uses the label as it is; a validationAttribute() on a field still wins.
+        Field::configureUsing(function (Field $field): void {
+            $field->validationAttribute(function (Field $component): ?string {
+                if (! str_starts_with(app()->getLocale(), 'de')) {
+                    return null;
+                }
+
+                $label = $component->getLabel();
+
+                return $label instanceof Htmlable ? null : (string) $label;
+            });
+        });
 
         Blade::directive('nl2br', function (string $expression) {
             return "<?php echo nl2br(e($expression)); ?>";
